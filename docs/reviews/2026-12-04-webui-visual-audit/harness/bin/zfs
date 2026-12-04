@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+import sys
+import time
+from datetime import datetime
+
+# Anchor "now" to the start of the current hour so repeated calls stay consistent
+# while still aligning "Today" and "Yesterday" in the WebUI timeline.
+NOW = (int(time.time()) // 3600) * 3600
+DAY = 86400
+MIB = 1024 * 1024
+GIB = 1024 * 1024 * 1024
+
+DATASETS = {
+    "cache": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/cache",
+        "used": 148 * GIB,
+        "available": 812 * GIB,
+        "referenced": 96 * MIB,
+        "compression": "lz4",
+        "compressratio": "1.18",
+        "recordsize": "128K",
+        "quota": "0",
+        "auto": {},
+        "shared_bytes": 0,
+        "snaps": [],
+    },
+    "cache/appdata": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/cache/appdata",
+        "used": 64 * GIB,
+        "available": 812 * GIB,
+        "referenced": 58 * GIB,
+        "compression": "zstd",
+        "compressratio": "1.42",
+        "recordsize": "128K",
+        "quota": "120G",
+        "auto": {
+            "com.sun:auto-snapshot": ("true", "local"),
+            "com.sun:auto-snapshot:frequency": ("daily", "local"),
+            "com.sun:auto-snapshot:keep": ("14", "local"),
+            "com.sun:auto-snapshot:time": ("03:00", "local"),
+            "com.sun:auto-snapshot:day": ("1", "local"),
+            "com.sun:auto-snapshot:readonly": ("true", "local"),
+            "com.sun:auto-snapshot:retain-days": ("7", "local"),
+        },
+        "shared_bytes": int(1.42 * GIB),
+        "snaps": [
+            # (days_ago, hour, minute, second, kind, custom_name, used_bytes, holds)
+            (0, 3, 0, 2, "auto", None, 185 * MIB, ["zss_auto"]),
+            (0, 1, 15, 44, "manual", None, 94 * MIB, ["zss-keep", "zss_manual"]),
+            (1, 3, 0, 1, "auto", None, 212 * MIB, ["zss_auto"]),
+            (2, 3, 0, 3, "auto", None, 176 * MIB, ["zss_auto"]),
+            (2, 18, 40, 0, "external", "pre-docker-update", 340 * MIB, ["zss-keep"]),
+            (3, 3, 0, 2, "auto", None, 198 * MIB, ["zss_auto"]),
+            (4, 3, 0, 1, "auto", None, 245 * MIB, ["zss_auto"]),
+            (5, 3, 0, 4, "auto", None, 164 * MIB, []),
+            (6, 3, 0, 2, "auto", None, 205 * MIB, []),
+            (7, 3, 0, 1, "auto", None, 310 * MIB, []),
+            (8, 14, 22, 10, "manual", None, 128 * MIB, ["zss_manual"]),
+            (9, 3, 0, 2, "auto", None, 190 * MIB, []),
+            (11, 3, 0, 3, "auto", None, 275 * MIB, []),
+            (13, 9, 5, 0, "external", "appdata-migration-v3", 620 * MIB, []),
+            (15, 3, 0, 1, "auto", None, 230 * MIB, []),
+            (18, 3, 0, 2, "auto", None, 260 * MIB, []),
+            (22, 3, 0, 3, "auto", None, 315 * MIB, []),
+            (26, 3, 0, 1, "auto", None, 410 * MIB, []),
+        ],
+    },
+    "cache/appdata/plex": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/cache/appdata/plex",
+        "used": 38 * GIB,
+        "available": 812 * GIB,
+        "referenced": 31 * GIB,
+        "compression": "lz4",
+        "compressratio": "1.12",
+        "recordsize": "128K",
+        "quota": "0",
+        "auto": {
+            "com.sun:auto-snapshot": ("true", "local"),
+            "com.sun:auto-snapshot:frequency": ("hourly", "local"),
+            "com.sun:auto-snapshot:keep": ("24", "local"),
+            "com.sun:auto-snapshot:time": ("00:00", "local"),
+            "com.sun:auto-snapshot:day": ("1", "local"),
+            "com.sun:auto-snapshot:readonly": ("false", "local"),
+            "com.sun:auto-snapshot:retain-days": ("0", "local"),
+        },
+        "shared_bytes": int(2.65 * GIB),
+        "snaps": [
+            (0, 11, 0, 1, "auto", None, 140 * MIB, []),
+            (0, 10, 0, 2, "auto", None, 132 * MIB, []),
+            (0, 9, 0, 1, "auto", None, 155 * MIB, []),
+            (0, 8, 0, 3, "auto", None, 128 * MIB, []),
+            (0, 7, 0, 1, "auto", None, 142 * MIB, []),
+            (0, 6, 0, 2, "auto", None, 118 * MIB, []),
+            (1, 22, 0, 1, "auto", None, 210 * MIB, []),
+            (1, 18, 0, 2, "auto", None, 195 * MIB, []),
+            (1, 12, 0, 1, "auto", None, 178 * MIB, []),
+            (2, 16, 30, 12, "manual", None, 260 * MIB, ["zss_manual"]),
+            (3, 12, 0, 2, "auto", None, 310 * MIB, []),
+            (4, 12, 0, 1, "auto", None, 290 * MIB, []),
+            (6, 12, 0, 3, "auto", None, 340 * MIB, []),
+            (9, 12, 0, 2, "auto", None, 415 * MIB, []),
+            (12, 8, 15, 0, "external", "plex-db-optimize", 520 * MIB, []),
+            (16, 12, 0, 1, "auto", None, 480 * MIB, []),
+            (21, 12, 0, 2, "auto", None, 610 * MIB, []),
+            (27, 12, 0, 1, "auto", None, 720 * MIB, []),
+        ],
+    },
+    "cache/domains": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/cache/domains",
+        "used": 42 * GIB,
+        "available": 812 * GIB,
+        "referenced": 36 * GIB,
+        "compression": "lz4",
+        "compressratio": "1.24",
+        "recordsize": "64K",
+        "quota": "100G",
+        "auto": {
+            "com.sun:auto-snapshot": ("true", "local"),
+            "com.sun:auto-snapshot:frequency": ("weekly", "local"),
+            "com.sun:auto-snapshot:keep": ("8", "local"),
+            "com.sun:auto-snapshot:time": ("04:30", "local"),
+            "com.sun:auto-snapshot:day": ("7", "local"),
+            "com.sun:auto-snapshot:readonly": ("true", "local"),
+            "com.sun:auto-snapshot:retain-days": ("14", "local"),
+        },
+        "shared_bytes": int(1.95 * GIB),
+        "snaps": [
+            (1, 4, 30, 2, "auto", None, 420 * MIB, ["zss_auto"]),
+            (4, 19, 12, 33, "manual", None, 310 * MIB, ["zss-keep"]),
+            (8, 4, 30, 1, "auto", None, 580 * MIB, ["zss_auto"]),
+            (15, 4, 30, 3, "auto", None, 640 * MIB, ["zss_auto"]),
+            (19, 11, 0, 0, "external", "win11-vm-clean", 1120 * MIB, []),
+            (22, 4, 30, 2, "auto", None, 710 * MIB, []),
+            (29, 4, 30, 1, "auto", None, 890 * MIB, []),
+        ],
+    },
+    "cache/system": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/cache/system",
+        "used": 4 * GIB,
+        "available": 812 * GIB,
+        "referenced": 3800 * MIB,
+        "compression": "lz4",
+        "compressratio": "1.31",
+        "recordsize": "128K",
+        "quota": "20G",
+        "auto": {
+            "com.sun:auto-snapshot": ("false", "local"),
+            "com.sun:auto-snapshot:frequency": ("daily", "local"),
+            "com.sun:auto-snapshot:keep": ("7", "local"),
+            "com.sun:auto-snapshot:time": ("02:00", "local"),
+            "com.sun:auto-snapshot:day": ("1", "local"),
+            "com.sun:auto-snapshot:readonly": ("false", "local"),
+            "com.sun:auto-snapshot:retain-days": ("0", "local"),
+        },
+        "shared_bytes": 180 * MIB,
+        "snaps": [
+            (2, 10, 15, 11, "manual", None, 42 * MIB, []),
+            (7, 2, 0, 3, "auto", None, 65 * MIB, []),
+            (14, 2, 0, 1, "auto", None, 88 * MIB, []),
+            (20, 16, 0, 0, "external", "docker-img-reset", 145 * MIB, []),
+            (28, 2, 0, 2, "auto", None, 95 * MIB, []),
+        ],
+    },
+    "disk1": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/disk1",
+        "used": 4820 * GIB,
+        "available": 3180 * GIB,
+        "referenced": 128 * MIB,
+        "compression": "zstd",
+        "compressratio": "1.08",
+        "recordsize": "1M",
+        "quota": "0",
+        "auto": {},
+        "shared_bytes": 0,
+        "snaps": [],
+    },
+    "disk1/media": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/disk1/media",
+        "used": 3420 * GIB,
+        "available": 3180 * GIB,
+        "referenced": 3405 * GIB,
+        "compression": "off",
+        "compressratio": "1.00",
+        "recordsize": "1M",
+        "quota": "0",
+        "auto": {
+            "com.sun:auto-snapshot": ("false", "local"),
+            "com.sun:auto-snapshot:frequency": ("weekly", "local"),
+            "com.sun:auto-snapshot:keep": ("4", "local"),
+            "com.sun:auto-snapshot:time": ("05:00", "local"),
+            "com.sun:auto-snapshot:day": ("1", "local"),
+            "com.sun:auto-snapshot:readonly": ("false", "local"),
+            "com.sun:auto-snapshot:retain-days": ("0", "local"),
+        },
+        "shared_bytes": 460 * MIB,
+        "snaps": [
+            (3, 21, 10, 5, "manual", None, 180 * MIB, []),
+            (9, 5, 0, 1, "auto", None, 290 * MIB, []),
+            (16, 5, 0, 2, "auto", None, 410 * MIB, []),
+            (23, 5, 0, 1, "auto", None, 520 * MIB, []),
+            (28, 13, 45, 0, "external", "arr-library-sync", 680 * MIB, []),
+        ],
+    },
+    "disk1/backups": {
+        "type": "filesystem",
+        "mountpoint": "/mnt/disk1/backups",
+        "used": 1390 * GIB,
+        "available": 3180 * GIB,
+        "referenced": 1320 * GIB,
+        "compression": "zstd",
+        "compressratio": "1.37",
+        "recordsize": "128K",
+        "quota": "2T",
+        "auto": {
+            "com.sun:auto-snapshot": ("true", "local"),
+            "com.sun:auto-snapshot:frequency": ("daily", "local"),
+            "com.sun:auto-snapshot:keep": ("30", "local"),
+            "com.sun:auto-snapshot:time": ("02:00", "local"),
+            "com.sun:auto-snapshot:day": ("1", "local"),
+            "com.sun:auto-snapshot:readonly": ("true", "local"),
+            "com.sun:auto-snapshot:retain-days": ("14", "local"),
+        },
+        "shared_bytes": int(4.6 * GIB),
+        "snaps": [
+            (0, 2, 0, 2, "auto", None, 310 * MIB, ["zss_auto"]),
+            (1, 2, 0, 1, "auto", None, 285 * MIB, ["zss_auto"]),
+            (2, 2, 0, 3, "auto", None, 340 * MIB, ["zss_auto"]),
+            (3, 2, 0, 2, "auto", None, 295 * MIB, ["zss_auto"]),
+            (4, 2, 0, 1, "auto", None, 380 * MIB, ["zss_auto"]),
+            (5, 16, 42, 18, "manual", None, 490 * MIB, ["zss_manual"]),
+            (6, 2, 0, 4, "auto", None, 320 * MIB, ["zss_auto"]),
+            (8, 2, 0, 2, "auto", None, 415 * MIB, ["zss_auto"]),
+            (10, 2, 0, 1, "auto", None, 460 * MIB, ["zss_auto"]),
+            (12, 2, 0, 3, "auto", None, 510 * MIB, ["zss_auto"]),
+            (14, 2, 0, 2, "auto", None, 590 * MIB, []),
+            (16, 11, 20, 0, "external", "monthly-offsite-seed", 1450 * MIB, ["zss-keep"]),
+            (18, 2, 0, 1, "auto", None, 620 * MIB, []),
+            (20, 2, 0, 2, "auto", None, 710 * MIB, []),
+            (23, 2, 0, 3, "auto", None, 840 * MIB, []),
+            (26, 2, 0, 1, "auto", None, 920 * MIB, []),
+            (29, 2, 0, 2, "auto", None, 1080 * MIB, []),
+        ],
+    },
+}
+
+DATASET_ORDER = list(DATASETS.keys())
+
+def build_snapshots():
+    by_dataset = {}
+    by_fullname = {}
+    base_dt = datetime.fromtimestamp(NOW)
+    today_midnight = int(datetime(base_dt.year, base_dt.month, base_dt.day).timestamp())
+
+    for ds_name, ds in DATASETS.items():
+        items = []
+        for days_ago, hh, mm, ss, kind, custom, used_bytes, holds in ds["snaps"]:
+            ts = today_midnight - (days_ago * DAY) + hh * 3600 + mm * 60 + ss
+            if ts > NOW - 120:
+                ts = NOW - 300 - (mm * 60 + ss)
+            dt_str = datetime.fromtimestamp(ts).strftime("%Y-%m-%d_%H:%M:%S")
+            if kind == "auto":
+                short_name = f"autosnap_{dt_str}"
+            elif kind == "manual":
+                short_name = f"manual_{dt_str}"
+            else:
+                short_name = custom
+            full_name = f"{ds_name}@{short_name}"
+            snap_obj = {
+                "name": full_name,
+                "dataset": ds_name,
+                "short_name": short_name,
+                "creation": ts,
+                "used": used_bytes,
+                "holds": list(holds),
+                "userrefs": len(holds),
+            }
+            items.append(snap_obj)
+            by_fullname[full_name] = snap_obj
+        items.sort(key=lambda s: s["creation"], reverse=True)
+        by_dataset[ds_name] = items
+    return by_dataset, by_fullname
+
+SNAPS_BY_DS, SNAPS_BY_NAME = build_snapshots()
+
+def get_dataset_prop(ds_name, prop):
+    ds = DATASETS[ds_name]
+    if prop in ds["auto"]:
+        return ds["auto"][prop]
+    if prop.startswith("com.sun:auto-snapshot"):
+        return ("-", "-")
+    if prop == "usedbysnapshots":
+        exclusive = sum(s["used"] for s in SNAPS_BY_DS.get(ds_name, []))
+        total = exclusive + ds["shared_bytes"]
+        return (str(total), "local")
+    mapping = {
+        "used": (str(ds["used"]), "local"),
+        "available": (str(ds["available"]), "local"),
+        "referenced": (str(ds["referenced"]), "local"),
+        "encryption": ("off", "default"),
+        "keystatus": ("-", "-"),
+        "mountpoint": (ds["mountpoint"], "local"),
+        "compression": (ds["compression"], "local"),
+        "compressratio": (ds["compressratio"], "local"),
+        "quota": (ds["quota"], "local" if ds["quota"] != "0" else "default"),
+        "recordsize": (ds["recordsize"], "local"),
+        "atime": ("off", "local"),
+        "xattr": ("sa", "local"),
+        "primarycache": ("all", "default"),
+        "readonly": ("off", "default"),
+        "casesensitivity": ("sensitive", "local"),
+        "sync": ("standard", "default"),
+        "creation": (str(NOW - 180 * DAY), "default"),
+        "origin": ("-", "-"),
+        "type": (ds["type"], "default"),
+        "volblocksize": ("-", "-"),
+    }
+    return mapping.get(prop, ("-", "-"))
+
+def handle_list(args):
+    scripted = False
+    numeric = False
+    types = None
+    cols = ["name"]
+    sort_desc = None
+    depth = None
+    targets = []
+
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "-H":
+            scripted = True
+        elif a == "-p":
+            numeric = True
+        elif a == "-t" and i + 1 < len(args):
+            i += 1
+            types = args[i].split(",")
+        elif a == "-o" and i + 1 < len(args):
+            i += 1
+            cols = args[i].split(",")
+        elif a == "-S" and i + 1 < len(args):
+            i += 1
+            sort_desc = args[i]
+        elif a == "-d" and i + 1 < len(args):
+            i += 1
+            depth = int(args[i])
+        elif not a.startswith("-"):
+            targets.append(a)
+        i += 1
+
+    if types and "snapshot" in types:
+        rows = []
+        if targets:
+            for t in targets:
+                if "@" in t:
+                    if t in SNAPS_BY_NAME:
+                        rows.append(SNAPS_BY_NAME[t])
+                    else:
+                        sys.stderr.write(f"cannot open '{t}': dataset does not exist\n")
+                        return 1
+                elif t in SNAPS_BY_DS:
+                    rows.extend(SNAPS_BY_DS[t])
+                else:
+                    sys.stderr.write(f"cannot open '{t}': dataset does not exist\n")
+                    return 1
+        else:
+            for ds_name in DATASET_ORDER:
+                rows.extend(SNAPS_BY_DS[ds_name])
+
+        if sort_desc == "creation":
+            rows.sort(key=lambda s: s["creation"], reverse=True)
+
+        for s in rows:
+            vals = []
+            for c in cols:
+                if c == "name":
+                    vals.append(s["name"])
+                elif c == "creation":
+                    vals.append(str(s["creation"]))
+                elif c == "userrefs":
+                    vals.append(str(s["userrefs"]))
+                elif c == "used":
+                    vals.append(str(s["used"]))
+                elif c == "type":
+                    vals.append("snapshot")
+                else:
+                    vals.append("-")
+            print("\t".join(vals))
+        return 0
+
+    # Filesystem / volume listing
+    ds_list = []
+    if targets:
+        for t in targets:
+            if t not in DATASETS:
+                sys.stderr.write(f"cannot open '{t}': dataset does not exist\n")
+                return 1
+            ds_list.append(t)
+    else:
+        ds_list = list(DATASET_ORDER)
+
+    for ds_name in ds_list:
+        ds = DATASETS[ds_name]
+        vals = []
+        for c in cols:
+            if c == "name":
+                vals.append(ds_name)
+            elif c == "type":
+                vals.append(ds["type"])
+            else:
+                vals.append(get_dataset_prop(ds_name, c)[0])
+        print("\t".join(vals))
+    return 0
+
+def handle_get(args):
+    cols = ["name", "property", "value", "source"]
+    types = None
+    positional = []
+
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-H", "-p"):
+            pass
+        elif a == "-t" and i + 1 < len(args):
+            i += 1
+            types = args[i].split(",")
+        elif a == "-o" and i + 1 < len(args):
+            i += 1
+            cols = args[i].split(",")
+        elif not a.startswith("-"):
+            positional.append(a)
+        i += 1
+
+    if not positional:
+        return 1
+    props = positional[0].split(",")
+    targets = positional[1:] if len(positional) > 1 else list(DATASET_ORDER)
+
+    for t in targets:
+        if t not in DATASETS:
+            sys.stderr.write(f"cannot open '{t}': dataset does not exist\n")
+            return 1
+        for p in props:
+            val, src = get_dataset_prop(t, p)
+            row = []
+            for c in cols:
+                if c == "name":
+                    row.append(t)
+                elif c == "property":
+                    row.append(p)
+                elif c == "value":
+                    row.append(val)
+                elif c == "source":
+                    row.append(src)
+                else:
+                    row.append("-")
+            print("\t".join(row))
+    return 0
+
+def handle_holds(args):
+    targets = [a for a in args if not a.startswith("-")]
+    if not targets:
+        return 1
+    snap_name = targets[0]
+    snap = SNAPS_BY_NAME.get(snap_name)
+    if not snap:
+        return 1
+    ts_str = datetime.fromtimestamp(snap["creation"]).strftime("%a %b %d %H:%M %Y")
+    for tag in snap["holds"]:
+        print(f"{snap_name}\t{tag}\t{ts_str}")
+    return 0
+
+def main():
+    if len(sys.argv) < 2:
+        return 1
+    subcmd = sys.argv[1]
+    rest = sys.argv[2:]
+    if subcmd == "list":
+        return handle_list(rest)
+    if subcmd == "get":
+        return handle_get(rest)
+    if subcmd == "holds":
+        return handle_holds(rest)
+    if subcmd in ("snapshot", "destroy", "hold", "release", "set", "inherit", "create", "rollback"):
+        return 0
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
