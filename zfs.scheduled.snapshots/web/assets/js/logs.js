@@ -4,7 +4,7 @@ function renderLogLevel(level) {
         ? 'zss-badge-danger'
         : normalized === 'WARN'
             ? 'zss-badge-warning'
-            : 'zss-badge-success';
+            : 'zss-badge-muted';
     return `<span class="zss-badge ${className}">${escapeHtml(level || '-')}</span>`;
 }
 

@@ -18,12 +18,18 @@ function renderOriginTag(origin) {
 function renderHoldTagChips(snap) {
     const holdTags = Array.isArray(snap.hold_tags) ? snap.hold_tags : [];
     if (holdTags.length === 0) {
-        return '<span class="zss-hold-tag zss-hold-none">—</span>';
+        return '<span class="zss-hold-cell" aria-hidden="true"></span>';
     }
 
-    return holdTags
-        .map(tag => `<span class="zss-hold-tag" title="${escapeHtml(t('common.protected', 'Protected'))}">${escapeHtml(tag)}</span>`)
-        .join('');
+    if (holdTags.length === 1) {
+        return `<span class="zss-hold-cell"><span class="zss-hold-tag" title="${escapeHtml(t('common.protected', 'Protected'))}">${escapeHtml(holdTags[0])}</span></span>`;
+    }
+
+    return `<span class="zss-hold-cell"><span class="zss-hold-tag" title="${escapeHtml(holdTags.join(', '))}">${escapeHtml(t('common.protected', 'Protected'))} ×${holdTags.length}</span></span>`;
+}
+
+function zssMoreIconSvg() {
+    return '<svg class="zss-svg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>';
 }
 
 function renderSnapshotActions(snap, options = {}) {
@@ -35,38 +41,47 @@ function renderSnapshotActions(snap, options = {}) {
     // delete / rollback / hold must stay inert until the refresh lands,
     // otherwise the operator acts on a snapshot list that may already be gone.
     const disabledAttr = options.stale ? ' disabled aria-disabled="true"' : '';
-    const safe = [];
-    const destructive = [];
+    let primaryButton = '';
+    const menuItems = [];
 
     if (snap.operable === false) {
-        return `<span class="zss-badge zss-badge-muted">${escapeHtml(t('snapshots.read_only_external', 'Read only'))}</span>`;
+        return `<div class="zss-event-actions"><span class="zss-badge zss-badge-muted">${escapeHtml(t('snapshots.read_only_external', 'Read only'))}</span></div>`;
     }
 
     if (actions.release) {
-        safe.push(`<button class="zss-btn zss-btn-secondary zss-btn-small" data-action="release" data-name="${encodedName}" data-hold-tags="${escapedHoldTags}"${disabledAttr}>${escapeHtml(t('snapshots.release', 'Release hold'))}</button>`);
+        primaryButton = `<button type="button" class="zss-btn zss-btn-secondary zss-btn-small" data-action="release" data-name="${encodedName}" data-hold-tags="${escapedHoldTags}"${disabledAttr}>${escapeHtml(t('snapshots.release', 'Release hold'))}</button>`;
+        if (actions.hold) {
+            menuItems.push(`<button type="button" class="zss-menu-item" data-action="hold" data-name="${encodedName}"${disabledAttr}>${escapeHtml(t('snapshots.hold', 'Set read-only'))}</button>`);
+        }
+    } else if (actions.hold) {
+        primaryButton = `<button type="button" class="zss-btn zss-btn-secondary zss-btn-small" data-action="hold" data-name="${encodedName}"${disabledAttr}>${escapeHtml(t('snapshots.hold', 'Set read-only'))}</button>`;
     }
 
-    if (actions.hold) {
-        safe.push(`<button class="zss-btn zss-btn-secondary zss-btn-small" data-action="hold" data-name="${encodedName}"${disabledAttr}>${escapeHtml(t('snapshots.hold', 'Set read-only'))}</button>`);
-    }
-
+    const destructiveItems = [];
     if (actions.rollback) {
-        destructive.push(`<button class="zss-btn zss-btn-warning zss-btn-small" data-action="rollback" data-name="${encodedName}"${disabledAttr}>${escapeHtml(t('snapshots.rollback', 'Rollback'))}</button>`);
+        destructiveItems.push(`<button type="button" class="zss-menu-item zss-menu-item--warning" data-action="rollback" data-name="${encodedName}"${disabledAttr}>${escapeHtml(t('snapshots.rollback', 'Rollback'))}</button>`);
     }
-
     if (actions.delete) {
-        destructive.push(`<button class="zss-btn zss-btn-danger zss-btn-small" data-action="delete" data-name="${encodedName}" data-origin="${escapedOrigin}"${disabledAttr}>${escapeHtml(t('common.delete', 'Delete'))}</button>`);
+        destructiveItems.push(`<button type="button" class="zss-menu-item zss-menu-item--danger" data-action="delete" data-name="${encodedName}" data-origin="${escapedOrigin}"${disabledAttr}>${escapeHtml(t('common.delete', 'Delete'))}</button>`);
     }
 
-    if (safe.length === 0 && destructive.length === 0) {
-        return `<span class="zss-badge zss-badge-muted">${escapeHtml(t('common.none', 'None'))}</span>`;
+    if (!primaryButton && menuItems.length === 0 && destructiveItems.length === 0) {
+        return `<div class="zss-event-actions"><span class="zss-badge zss-badge-muted">${escapeHtml(t('common.none', 'None'))}</span></div>`;
     }
 
-    // Risk hierarchy: low-risk read-only actions first, then clearly separated
-    // destructive actions (rollback / delete) — never icon-only.
-    let html = '<div class="zss-action-row zss-risk-actions">';
-    if (safe.length) html += `<span class="zss-action-tier" role="group" aria-label="${escapeHtml(t('snapshots.actions.safe', 'Safe actions'))}">${safe.join(' ')}</span>`;
-    if (destructive.length) html += `<span class="zss-action-tier zss-tier-destructive" role="group" aria-label="${escapeHtml(t('snapshots.actions.destructive', 'Destructive actions'))}">${destructive.join(' ')}</span>`;
+    const moreLabel = escapeHtml(t('snapshots.actions.more', 'More actions'));
+    const hasMenu = menuItems.length > 0 || destructiveItems.length > 0;
+    let html = '<div class="zss-action-row zss-risk-actions zss-event-actions">';
+    if (primaryButton) {
+        html += `<span class="zss-action-tier" role="group" aria-label="${escapeHtml(t('snapshots.actions.safe', 'Safe actions'))}">${primaryButton}</span>`;
+    }
+    if (hasMenu) {
+        html += `<span class="zss-action-tier zss-tier-destructive" role="group" aria-label="${escapeHtml(t('snapshots.actions.destructive', 'Destructive actions'))}">`;
+        html += `<details class="zss-action-menu">`;
+        html += `<summary class="zss-btn zss-btn-secondary zss-btn-small zss-menu-trigger" aria-label="${moreLabel}" title="${moreLabel}">${zssMoreIconSvg()}</summary>`;
+        html += `<div class="zss-menu-popover">${menuItems.join('')}${destructiveItems.join('')}</div>`;
+        html += `</details></span>`;
+    }
     html += '</div>';
     return html;
 }
@@ -146,10 +161,10 @@ function renderDatasetList(payload) {
     datasets.forEach(ds => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${escapeHtml(ds.name)}</td>
-            <td>${escapeHtml(ds.snapshot_count ?? 0)}</td>
+            <td><a class="zss-dataset-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(ds.name)}</a></td>
+            <td class="zss-num">${escapeHtml(ds.snapshot_count ?? 0)}</td>
             <td><span class="zss-badge ${ds.enabled ? 'zss-badge-success' : 'zss-badge-muted'}">${escapeHtml(ds.enabled ? t('common.enabled', 'Enabled') : t('common.disabled', 'Disabled'))}</span></td>
-            <td><a class="zss-btn zss-btn-secondary zss-btn-small" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(t('snapshots.view', 'View snapshots'))}</a></td>
+            <td><a class="zss-inline-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(t('snapshots.view', 'View snapshots'))} <span aria-hidden="true">&rarr;</span></a></td>
         `;
         tbody.appendChild(row);
     });
@@ -184,18 +199,24 @@ function renderDayLabel(dayKey) {
     const yesterdayKey = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(yesterdayDate);
 
     let name;
+    const shortDate = dayKey.slice(5).replace('-', '/');
     if (dayKey === todayKey) {
         name = t('snapshots.timeline.today', 'Today');
     } else if (dayKey === yesterdayKey) {
         name = t('snapshots.timeline.yesterday', 'Yesterday');
     } else {
-        name = dayKey.slice(5).replace('-', '/');
+        name = shortDate;
     }
 
     const daysAgo = Math.max(0, Math.round((new Date(`${todayKey}T00:00:00`) - new Date(`${dayKey}T00:00:00`)) / 86400000));
-    const sub = daysAgo > 0
-        ? `${dayKey} · ${t('snapshots.timeline.days_ago', '{days} days ago', { days: daysAgo })}`
-        : dayKey;
+    let sub;
+    if (dayKey === todayKey || dayKey === yesterdayKey) {
+        sub = shortDate;
+    } else if (daysAgo === 1) {
+        sub = t('snapshots.timeline.days_ago_one', '1 day ago');
+    } else {
+        sub = t('snapshots.timeline.days_ago', '{days} days ago', { days: daysAgo });
+    }
 
     return `<b class="zss-day-name">${escapeHtml(String(name))}</b><span class="zss-day-sub">${escapeHtml(sub)}</span>`;
 }
@@ -223,8 +244,10 @@ function renderSnapshotEvent(snap, oldestCreatedAt, options = {}) {
         <div class="zss-event">
             <span class="zss-event-time">${escapeHtml(renderEventTime(snap.created_at))}</span>
             <span class="zss-event-name" title="${escapeHtml(snap.name)}">${escapeHtml(snap.short_name || snap.name)}</span>
-            ${renderOriginTag(snap.origin || 'external')}
-            ${renderHoldTagChips(snap)}
+            <div class="zss-event-tags">
+                ${renderOriginTag(snap.origin || 'external')}
+                ${renderHoldTagChips(snap)}
+            </div>
             ${renderAgeBar(snap, oldestCreatedAt)}
             ${renderSnapshotActions(snap, options)}
         </div>
@@ -338,8 +361,6 @@ function updateTreeHighlight(name) {
 function updateSnapshotHeading(name) {
     const titleEl = document.getElementById('snapshots-dataset-name');
     if (titleEl) titleEl.textContent = name;
-    const description = document.querySelector('.zss-workspace-heading p');
-    if (description) description.textContent = t('snapshots.all_snapshots_notice', 'All snapshots of the selected dataset');
     if (name && document.title.indexOf(' - ') !== -1) {
         const suffix = document.title.split(' - ').slice(1).join(' - ');
         document.title = suffix ? `${name} - ${suffix}` : name;
@@ -608,7 +629,7 @@ function renderActivityStrip(snaps) {
         const dayKey = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
         const count = counts.get(dayKey) || 0;
         const heightPercent = count === 0 ? 6 : 18 + Math.round((count / maxCount) * 82);
-        columns.push(`<span class="zss-activity-col${count >= maxCount && count > 0 ? ' hot' : ''}${heldDays.has(dayKey) ? ' held' : ''}" style="height:${heightPercent}%"></span>`);
+        columns.push(`<span class="zss-activity-col${count >= maxCount && count > 0 ? ' hot' : ''}${heldDays.has(dayKey) ? ' held' : ''}" style="height:${heightPercent}%" title="${escapeHtml(`${dayKey}: ${count}`)}"></span>`);
     }
 
     strip.innerHTML = columns.join('');
@@ -952,10 +973,54 @@ document.addEventListener('DOMContentLoaded', function() {
 // dataset-list mode (no timeline element) does not throw on page load.
 const snapshotsTimelineEl = document.getElementById('snapshots-timeline');
 if (snapshotsTimelineEl) {
+snapshotsTimelineEl.addEventListener('toggle', function(event) {
+    const menu = event.target;
+    if (!menu || !menu.classList || !menu.classList.contains('zss-action-menu')) return;
+    if (!menu.open) {
+        menu.classList.remove('is-up');
+        return;
+    }
+    snapshotsTimelineEl.querySelectorAll('.zss-action-menu[open]').forEach(other => {
+        if (other !== menu) {
+            other.open = false;
+            other.classList.remove('is-up');
+        }
+    });
+    const popover = menu.querySelector('.zss-menu-popover');
+    if (popover && typeof popover.getBoundingClientRect === 'function' && typeof window.innerHeight === 'number') {
+        const rect = popover.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight - 16) {
+            menu.classList.add('is-up');
+        }
+    }
+}, true);
+
+if (typeof document.addEventListener === 'function') {
+    document.addEventListener('click', function(event) {
+        if (event.target && typeof event.target.closest === 'function' && event.target.closest('.zss-action-menu')) return;
+        snapshotsTimelineEl.querySelectorAll('.zss-action-menu[open]').forEach(menu => {
+            menu.open = false;
+            menu.classList.remove('is-up');
+        });
+    });
+    document.addEventListener('keydown', function(event) {
+        if (event.key !== 'Escape') return;
+        snapshotsTimelineEl.querySelectorAll('.zss-action-menu[open]').forEach(menu => {
+            menu.open = false;
+            menu.classList.remove('is-up');
+        });
+    });
+}
+
 snapshotsTimelineEl.addEventListener('click', function(event) {
     const button = event.target.closest('button[data-action][data-name]');
     if (!button) {
         return;
+    }
+    const parentMenu = typeof button.closest === 'function' ? button.closest('.zss-action-menu') : null;
+    if (parentMenu) {
+        parentMenu.open = false;
+        parentMenu.classList.remove('is-up');
     }
 
     const action = button.dataset.action;

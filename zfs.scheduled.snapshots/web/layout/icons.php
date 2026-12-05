@@ -1,5 +1,6 @@
 <?php
 
+if (!function_exists('zss_next_icon')) {
 function zss_next_icon(string $name): string
 {
     $icons = [
@@ -17,6 +18,12 @@ function zss_next_icon(string $name): string
         'sun' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
         'moon' => '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5 7 7 0 1 0 20.5 14.5Z"/>',
         'palette' => '<path d="M12 3a9 9 0 0 0 0 18h1.5a1.8 1.8 0 0 0 1.1-3.22 1.6 1.6 0 0 1 .98-2.88H17a4 4 0 0 0 4-4A8 8 0 0 0 12 3Z"/><circle cx="7.5" cy="11" r=".5"/><circle cx="9.5" cy="7.5" r=".5"/><circle cx="14" cy="7.5" r=".5"/>',
+        'close' => '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        'more' => '<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+        'plus' => '<path d="M12 5v14"/><path d="M5 12h14"/>',
+        'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+        'lock' => '<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        'arrow-right' => '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
     ];
 
     if (!isset($icons[$name])) {
@@ -24,4 +31,5 @@ function zss_next_icon(string $name): string
     }
 
     return '<svg class="zss-svg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
+}
 }

@@ -1,38 +1,34 @@
 <?php
 $nextCurrentPage = 'snapshots';
 require __DIR__ . '/i18n.php';
+require_once __DIR__ . '/layout/icons.php';
 $dataset = $_GET['dataset'] ?? '';
-$nextPageTitle = $dataset ? $dataset : zss_t('snapshots.title');
-$nextPageDescription = $dataset ? zss_t('snapshots.all_snapshots_notice') : zss_t('snapshots.select_dataset');
 $nextPageScript = 'assets/js/snapshots.js';
+
+if ($dataset) {
+    $nextPageTitle = $dataset;
+    $nextPageTitleHtml = '<span id="snapshots-dataset-name">' . htmlspecialchars($dataset) . '</span>';
+    $nextPageTitleBadgeHtml = '<span class="zss-badge zss-badge-muted" id="snapshots-dataset-status">' . htmlspecialchars(zss_t('common.loading')) . '</span>';
+    $nextPageSubtitleHtml = '<span class="zss-dataset-crumb" id="snapshots-dataset-crumb"></span>';
+    $nextTopbarActionsHtml = '<select id="snapshot-dataset-select" class="zss-select" aria-label="' . htmlspecialchars(zss_t('snapshots.selector_label')) . '">'
+        . '<option value="">' . htmlspecialchars(zss_t('snapshots.selector_all')) . '</option>'
+        . '</select>'
+        . '<button class="zss-btn zss-btn-primary" type="button" onclick="createSnapshot(this)">'
+        . zss_next_icon('plus') . htmlspecialchars(zss_t('snapshots.create'))
+        . '</button>';
+} else {
+    $nextPageTitle = zss_t('snapshots.title');
+    $nextPageDescription = zss_t('snapshots.select_dataset');
+    $nextTopbarActionsHtml = '<select id="snapshot-dataset-select" class="zss-select" aria-label="' . htmlspecialchars(zss_t('snapshots.selector_label')) . '">'
+        . '<option value="">' . htmlspecialchars(zss_t('snapshots.selector_placeholder')) . '</option>'
+        . '</select>';
+}
+
 require __DIR__ . '/layout/shell.php';
 ?>
 
-<div class="zss-snapshots-toolbar" data-zss-entrance="0">
-    <label class="zss-dataset-select-field">
-        <span><?php echo htmlspecialchars(zss_t('snapshots.selector_label')); ?></span>
-        <select id="snapshot-dataset-select" class="zss-select" aria-label="<?php echo htmlspecialchars(zss_t('snapshots.selector_label')); ?>">
-            <option value=""><?php echo htmlspecialchars(zss_t('snapshots.selector_placeholder')); ?></option>
-        </select>
-    </label>
-    <?php if ($dataset): ?>
-        <div class="zss-toolbar-actions">
-            <a class="zss-btn zss-btn-secondary" href="<?php echo htmlspecialchars(withLang('snapshots.php')); ?>">&larr; <?php echo htmlspecialchars(zss_t('snapshots.back_all')); ?></a>
-            <button class="zss-btn zss-btn-primary" type="button" onclick="createSnapshot(this)"><?php echo htmlspecialchars(zss_t('snapshots.create')); ?></button>
-        </div>
-    <?php endif; ?>
-</div>
-
 <?php if ($dataset): ?>
-    <section class="zss-context-strip" data-zss-entrance="1" aria-label="<?php echo htmlspecialchars(zss_t('snapshots.current_dataset')); ?>">
-        <div class="zss-context-stat">
-            <span><?php echo htmlspecialchars(zss_t('snapshots.current_dataset')); ?></span>
-            <div class="zss-context-title-row">
-                <strong id="snapshots-dataset-name"><?php echo htmlspecialchars($dataset); ?></strong>
-                <span class="zss-badge zss-badge-muted" id="snapshots-dataset-status"><?php echo htmlspecialchars(zss_t('common.loading')); ?></span>
-            </div>
-            <div class="zss-dataset-crumb" id="snapshots-dataset-crumb"></div>
-        </div>
+    <section class="zss-context-strip zss-context-strip--snapshot" data-zss-entrance="0" aria-label="<?php echo htmlspecialchars(zss_t('snapshots.current_dataset')); ?>">
         <div class="zss-context-stat">
             <span><?php echo htmlspecialchars(zss_t('snapshots.context.retention')); ?></span>
             <strong id="snapshots-retention">-</strong>
@@ -43,42 +39,40 @@ require __DIR__ . '/layout/shell.php';
         </div>
     </section>
 
+    <section class="zss-panel" id="activity-panel" data-zss-entrance="1" hidden>
+        <div class="zss-panel-header">
+            <div class="zss-panel-header-main">
+                <h2><?php echo htmlspecialchars(zss_t('snapshots.activity.title')); ?></h2>
+            </div>
+            <span class="zss-activity-legend" id="activity-legend"></span>
+        </div>
+        <div class="zss-activity-panel-body">
+            <div class="zss-activity-strip" id="activity-strip"></div>
+            <div class="zss-activity-axis"><span id="activity-axis-start"></span><span id="activity-axis-end"></span></div>
+        </div>
+    </section>
+
     <section class="zss-panel" data-zss-entrance="2">
         <div class="zss-panel-header zss-panel-header--inventory">
-            <div class="zss-panel-kicker"><?php echo htmlspecialchars(zss_t('snapshots.inventory.title')); ?></div>
-            <h2><?php echo htmlspecialchars(zss_t('snapshots.title')); ?></h2>
-            <p class="zss-panel-caption"><?php echo htmlspecialchars(zss_t('snapshots.all_snapshots_notice')); ?> <span class="zss-panel-count" id="snapshots-inventory-count">—</span></p>
+            <div class="zss-panel-header-main">
+                <h2><?php echo htmlspecialchars(zss_t('snapshots.inventory.title')); ?></h2>
+                <p class="zss-panel-caption"><?php echo htmlspecialchars(zss_t('snapshots.all_snapshots_notice')); ?></p>
+            </div>
+            <span class="zss-panel-count" id="snapshots-inventory-count">&mdash;</span>
         </div>
-        <div class="zss-table-wrap">
+        <div class="zss-timeline-wrap">
             <div id="snapshots-timeline" class="zss-timeline">
                 <p class="zss-timeline-message"><?php echo htmlspecialchars(zss_t('common.loading')); ?></p>
             </div>
         </div>
     </section>
-
-    <section class="zss-panel" id="activity-panel" hidden>
-        <div class="zss-panel-header">
-            <h2><?php echo htmlspecialchars(zss_t('snapshots.activity.title')); ?></h2>
-        </div>
-        <div class="zss-panel-body">
-            <div class="zss-activity-strip" id="activity-strip"></div>
-            <div class="zss-activity-axis"><span id="activity-axis-start"></span><span id="activity-axis-end"></span></div>
-            <p class="zss-activity-legend" id="activity-legend"></p>
-        </div>
-    </section>
 <?php else: ?>
-    <section class="zss-panel zss-empty-state" data-zss-entrance="1">
+    <section class="zss-panel" data-zss-entrance="0">
         <div class="zss-panel-header zss-panel-header--inventory">
-            <div class="zss-panel-kicker"><?php echo htmlspecialchars(zss_t('snapshots.inventory.title')); ?></div>
-            <h2><?php echo htmlspecialchars(zss_t('snapshots.title')); ?></h2>
-            <p class="zss-panel-caption"><?php echo htmlspecialchars(zss_t('snapshots.no_dataset_hint')); ?></p>
-        </div>
-    </section>
-
-    <section class="zss-panel" data-zss-entrance="2">
-        <div class="zss-panel-header zss-panel-header--inventory">
-            <div class="zss-panel-kicker"><?php echo htmlspecialchars(zss_t('tree.title')); ?></div>
-            <h2><?php echo htmlspecialchars(zss_t('overview.dataset_status')); ?></h2>
+            <div class="zss-panel-header-main">
+                <h2><?php echo htmlspecialchars(zss_t('overview.dataset_status')); ?></h2>
+                <p class="zss-panel-caption"><?php echo htmlspecialchars(zss_t('snapshots.no_dataset_hint')); ?></p>
+            </div>
         </div>
         <div class="zss-table-wrap">
             <table class="zss-table">

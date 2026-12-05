@@ -115,22 +115,22 @@
         overlayEl.id = 'zss-snapshot-inspector';
         overlayEl.className = 'zss-inspector-overlay';
         overlayEl.hidden = true;
+        var closeSvg = typeof window.zssCloseIconSvg === 'function'
+            ? window.zssCloseIconSvg()
+            : '<svg class="zss-svg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         overlayEl.innerHTML =
             '<div class="zss-inspector-scrim" data-zss-inspector-close aria-hidden="true"></div>' +
             '<section class="zss-inspector-card" role="dialog" aria-modal="true" aria-label="' +
                 escapeHtml(t('inspector.title', 'Snapshot Inspector')) + '">' +
                 '<header class="zss-inspector-header">' +
                     '<div class="zss-inspector-heading">' +
-                        '<div class="zss-panel-kicker">' +
-                            escapeHtml(t('inspector.kicker', 'Snapshot Inspector')) +
-                        '</div>' +
                         '<h2 id="zss-inspector-dataset">' +
                             escapeHtml(t('inspector.empty_dataset', 'No dataset selected')) +
                         '</h2>' +
                     '</div>' +
                     '<button type="button" class="zss-icon-button zss-inspector-close" ' +
                         'data-zss-inspector-close aria-label="' +
-                        escapeHtml(t('common.close', 'Close')) + '">×</button>' +
+                        escapeHtml(t('common.close', 'Close')) + '">' + closeSvg + '</button>' +
                 '</header>' +
                 '<div class="zss-inspector-body">' +
                     '<div class="zss-inspector-meta zss-inspector-meta-row">' +

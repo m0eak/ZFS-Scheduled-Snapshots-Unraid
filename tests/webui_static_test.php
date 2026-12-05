@@ -91,14 +91,11 @@ function zss_css_nested_block($css, $selector) {
 zss_test('overview page converges on the workspace syntax with stable data hooks', function() use ($webRoot) {
     $index = file_get_contents($webRoot . '/index.php');
 
-    // Run summary and recency lines reuse the shared context-strip primitive.
+    // Unified single summary strip avoids stacked duplicate metric bars.
     zss_assert_true(
-        strpos($index, 'zss-context-strip zss-context-strip--stats') !== false,
-        'Expected the overview run summary to use the compact context-strip primitive'
-    );
-    zss_assert_true(
-        strpos($index, 'zss-context-strip zss-context-strip--recency') !== false,
-        'Expected the last-snapshot context line to use the compact context-strip primitive'
+        strpos($index, 'zss-context-strip zss-context-strip--overview') !== false
+            && strpos($index, 'zss-context-strip--recency') === false,
+        'Expected the overview summary to converge into a single unified context strip'
     );
 
     // Legacy metric/info card markup must be gone so the page cannot regress
@@ -111,7 +108,7 @@ zss_test('overview page converges on the workspace syntax with stable data hooks
     }
 
     // The primary console and the secondary dataset status table remain
-    // distinct panels in reading order: summary → recency → console → table.
+    // distinct panels in reading order: summary → console → table.
     zss_assert_true(
         strpos($index, 'id="protection-ring"') !== false && strpos($index, 'id="space-list"') !== false,
         'Expected the protection/space console panel to host both visualizations'
@@ -139,18 +136,13 @@ zss_test('overview context strips stay isolated from other workspace strips at m
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
 
     zss_assert_true(
-        strpos($styles, '.zss-context-stat { border-bottom: 1px solid var(--border-color, #cacfd2); }') === false,
-        'Expected medium-width context-strip separators not to affect every page globally'
+        strpos($styles, '.zss-context-strip--overview .zss-context-stat') !== false,
+        'Expected medium-width separators to be scoped to the unified Overview context strip'
     );
     zss_assert_true(
-        strpos($styles, '.zss-context-strip--stats .zss-context-stat,') !== false
-            && strpos($styles, '.zss-context-strip--recency .zss-context-stat {') !== false,
-        'Expected medium-width separators to be scoped to Overview context-strip variants'
-    );
-    zss_assert_true(
-        strpos($styles, '.zss-context-strip--stats .zss-context-stat:nth-child(n + 4) { border-bottom: 0; }') !== false
-            && strpos($styles, '.zss-context-strip--recency .zss-context-stat:last-child { border-bottom: 0; }') !== false,
-        'Expected final Overview rows to clear their internal bottom separator'
+        strpos($styles, '.zss-context-strip--overview .zss-context-stat:nth-child(n + 4)') !== false
+            && strpos($styles, '.zss-context-strip--snapshot .zss-context-stat:last-child') !== false,
+        'Expected final Overview and Snapshot rows to clear their internal bottom separator'
     );
 });
 
@@ -176,15 +168,16 @@ zss_test('resource tree supports persistent accessible collapse controls', funct
     );
 });
 
-zss_test('snapshot context and logs use compact non-wrapping presentation', function() use ($webRoot) {
+zss_test('snapshot context and logs use compact presentation', function() use ($webRoot) {
     $snapshotsPage = file_get_contents($webRoot . '/snapshots.php');
     $snapshotsScript = file_get_contents($webRoot . '/assets/js/snapshots.js');
     $logsPage = file_get_contents($webRoot . '/logs.php');
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
 
     zss_assert_true(
-        strpos($snapshotsPage, 'zss-context-title-row') !== false,
-        'Expected snapshot status to align with the current dataset title'
+        strpos($snapshotsPage, 'id="snapshots-dataset-name"') !== false
+            && strpos($snapshotsPage, 'id="snapshots-dataset-status"') !== false,
+        'Expected snapshot status badge to align with the current dataset title'
     );
     zss_assert_true(
         strpos($snapshotsScript, "const last = parts.pop()") === false,
@@ -195,9 +188,9 @@ zss_test('snapshot context and logs use compact non-wrapping presentation', func
         'Expected the log table to have a dedicated layout scope'
     );
     zss_assert_true(
-        strpos($styles, 'white-space: nowrap; cursor: pointer;') !== false
-            && strpos($styles, '.zss-log-message { white-space: nowrap !important;') !== false,
-        'Expected command buttons and log messages to remain on one line'
+        preg_match('/white-space:\s*nowrap;\s*cursor:\s*pointer;/', $styles) === 1
+            && preg_match('/\.zss-log-message\s*\{[^}]*white-space:\s*pre-wrap;/s', $styles) === 1,
+        'Expected command buttons to stay single-line and log messages to wrap cleanly'
     );
 });
 
@@ -457,7 +450,7 @@ zss_test('page entrance is shared across all five pages, plays once, and stays f
 
     // 5 · Reliable initial frame: explicit from/to keyframes.
     zss_assert_true(
-        preg_match('/@keyframes\s+zssRiseIn\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(10px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*translateY\(0\);\s*\}\s*\}/', $css) === 1,
+        preg_match('/@keyframes\s+zssRiseIn\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(6px\);\s*\}\s*to\s*\{\s*opacity:\s*1;\s*transform:\s*translateY\(0\);\s*\}\s*\}/', $css) === 1,
         'Expected zssRiseIn to declare explicit from/to frames'
     );
 
@@ -946,14 +939,10 @@ zss_test('settings expose an accessible appearance select with auto/light/dark',
         'Expected the host theme label to read the split data-host-theme attribute'
     );
     zss_assert_true(
-        strpos($settings, 'id="settings-env-host-theme">&mdash;</strong>') !== false &&
-        strpos($settings, "\$_COOKIE['zss_theme']") === false,
-        'Expected the host theme context value to start neutral instead of showing the user preference'
-    );
-    zss_assert_true(
-        strpos($settings, "envHostTheme.textContent = hostTheme;") !== false &&
-        strpos($settings, "envHostTheme.textContent = hostLabel") === false,
-        'Expected the host theme context value to show only the host theme name'
+        strpos($settings, 'id="host-theme-label"') !== false &&
+        strpos($settings, 'id="effective-theme-preview"') !== false &&
+        strpos($settings, 'id="browser-language"') !== false,
+        'Expected unified Settings metadata rows to expose browser language, preview, and host theme'
     );
     zss_assert_true(
         strpos($settings, "'{theme} ({mode})'") !== false &&
@@ -994,13 +983,13 @@ zss_test('forced light/dark overrides are scoped to the effective theme', functi
         'Expected a scoped light override keyed on data-effective-theme'
     );
     zss_assert_true(
-        strpos($styles, '--background-color: #1e1e1e') !== false &&
-        strpos($styles, '--text-color: #e0e0e0') !== false,
+        strpos($styles, '--background-color: #181818;') !== false &&
+        strpos($styles, '--text-color: #e6e6e6;') !== false,
         'Expected the dark override to remap the core background and text tokens'
     );
     zss_assert_true(
-        strpos($styles, '--background-color: #f2f2f2') !== false &&
-        strpos($styles, '--text-color: #303030') !== false,
+        strpos($styles, '--background-color: #f3f3f3;') !== false &&
+        strpos($styles, '--text-color: #222222;') !== false,
         'Expected the light override to remap the core background and text tokens'
     );
 });
@@ -1067,8 +1056,8 @@ zss_test('datasets table renders keep gauge held badge and readonly window', fun
     $translations = file_get_contents($webRoot . '/i18n.php');
 
     zss_assert_true(
-        substr_count($page, '<th>') === 10 && strpos($page, "colspan=\"10\"") !== false,
-        'Expected the datasets table to carry the new held column and matching colspan'
+        preg_match_all('/<th(?:\s|>)/', $page) === 6 && strpos($page, "colspan=\"6\"") !== false,
+        'Expected the datasets table to carry 6 consolidated columns and matching colspan'
     );
     zss_assert_true(
         strpos($script, 'renderKeepGauge') !== false && strpos($script, 'zss-keep-gauge') !== false,
@@ -1096,7 +1085,7 @@ zss_test('datasets table renders keep gauge held badge and readonly window', fun
     );
 });
 
-zss_test('snapshot timeline groups by day with hover-revealed actions', function() use ($webRoot) {
+zss_test('snapshot timeline groups by day with calm risk-tiered actions', function() use ($webRoot) {
     $page = file_get_contents($webRoot . '/snapshots.php');
     $script = file_get_contents($webRoot . '/assets/js/snapshots.js');
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
@@ -1119,12 +1108,12 @@ zss_test('snapshot timeline groups by day with hover-revealed actions', function
         'Expected action delegation to move from the removed table to the timeline container'
     );
     zss_assert_true(
-        strpos($styles, '.zss-event:focus-within .zss-event-actions') !== false,
-        'Expected keyboard focus to reveal timeline actions via focus-within (no pointer-events blocking)'
+        strpos($script, 'zss-action-menu') !== false && strpos($styles, '.zss-menu-popover') !== false,
+        'Expected destructive actions to live inside an accessible More menu popover'
     );
     zss_assert_true(
         strpos($styles, '.zss-origin-tag') !== false && strpos($styles, '.zss-hold-tag') !== false && strpos($styles, '.zss-agebar') !== false,
-        'Expected origin tags, dashed hold tags, and age bars in the stylesheet'
+        'Expected origin tags, hold tags, and age bars in the stylesheet'
     );
     zss_assert_true(
         strpos($translations, "'snapshots.timeline.today' => 'Today'") !== false && strpos($translations, "'snapshots.timeline.today' => '今天'") !== false,
@@ -1143,7 +1132,7 @@ zss_test('snapshot activity strip aggregates the selected dataset client-side', 
         'Expected the snapshots page to host the 30-day activity strip panel'
     );
     zss_assert_true(
-        strpos($page, 'id="activity-panel" hidden') !== false,
+        strpos($page, 'id="activity-panel" data-zss-entrance="1" hidden') !== false,
         'Expected the activity panel to start hidden until a dataset provides snapshots'
     );
     zss_assert_true(
@@ -1303,7 +1292,7 @@ zss_test('webui motion system shares one easing token across feedback surfaces',
         'Expected the shared easing token to drive toast, dialog, entrance, and growth animations'
     );
     zss_assert_true(
-        strpos($styles, 'animation: zssToastIn 220ms var(--zss-ease-out) forwards;') !== false,
+        preg_match('/animation:\s*zssToastIn\s+220ms\s+var\(--zss-ease-out\)\s+forwards;/', $styles) === 1,
         'Expected the toast entrance to use the unified easing at the study timing (220ms)'
     );
     zss_assert_true(
@@ -1311,7 +1300,7 @@ zss_test('webui motion system shares one easing token across feedback surfaces',
         'Expected the action modal overlay fade to match the study timing (180ms)'
     );
     zss_assert_true(
-        strpos($styles, 'transform: translateY(8px) scale(0.95); transition: transform 200ms var(--zss-ease-out);') !== false,
+        preg_match('/transform:\s*translateY\(8px\)\s+scale\(0\.95\);\s*transition:\s*transform\s+200ms\s+var\(--zss-ease-out\);/s', $styles) === 1,
         'Expected the danger dialog to enter with scale+lift on the unified easing (200ms)'
     );
 
@@ -1466,25 +1455,25 @@ zss_test('phase A workspace skeleton styles stay scoped and theme driven', funct
         return preg_match($pattern, $css, $matches) === 1 ? $matches[1] : null;
     };
 
-    // App shell: grid workspace with a fixed 275px rail and a fluid main.
+    // App shell: grid workspace with a fixed 244px rail and a fluid main.
     $appShell = $ruleBlock('.zss-app-shell');
     zss_assert_true(
         $appShell !== null
             && strpos($appShell, 'display: grid') !== false
             && strpos($appShell, 'grid-template-columns') !== false
-            && strpos($appShell, '275px') !== false
+            && strpos($appShell, '244px') !== false
             && strpos($appShell, 'minmax(0, 1fr)') !== false,
-        'Expected the app shell grid to keep a 275px rail plus a fluid minmax(0, 1fr) main'
+        'Expected the app shell grid to keep a 244px rail plus a fluid minmax(0, 1fr) main'
     );
 
-    // The rail/workspace surfaces must keep consuming host theme variables
-    // (never plugin-owned hex backgrounds).
+    // The rail/workspace surfaces must keep consuming host/rail theme variables.
     $sidebar = $ruleBlock('.zss-sidebar');
     zss_assert_true(
         $sidebar !== null
+            && strpos($sidebar, '--zss-rail') !== false
             && strpos($sidebar, '--mild-background-color') !== false
             && strpos($sidebar, '--border-color') !== false,
-        'Expected the resource rail to keep consuming host background and border variables'
+        'Expected the resource rail to keep consuming rail/host background and border variables'
     );
 
     $topbar = $ruleBlock('.zss-topbar');
@@ -1532,7 +1521,7 @@ zss_test('phase A preserves tree collapse active branch entrance and reduced mot
         'Expected collapse persistence and active-branch protection to stay wired'
     );
     zss_assert_true(
-        strpos($styles, '.zss-tree-item.is-collapsed > ul { display: none; }') !== false,
+        preg_match('/\.zss-tree-item\.is-collapsed\s*>\s*ul\s*\{\s*display:\s*none;\s*\}/s', $styles) === 1,
         'Expected collapsed branches to hide child lists under the new rail'
     );
     zss_assert_true(
@@ -1690,7 +1679,7 @@ zss_test('hard-edge geometry contract: square work surfaces, 0-2px controls and 
     // 6 · Active nav/tree items use a narrow left accent line and tree
     //     toggles keep their visible keyboard focus.
     zss_assert_true(
-        strpos($styles, '.zss-nav-item.is-active { border-left-color:') !== false,
+        preg_match('/\.zss-nav-item\.is-active\s*\{[^}]*border-left-color:/s', $styles) === 1,
         'Expected the primary rail to mark active items with a left accent line'
     );
     zss_assert_true(
@@ -1702,19 +1691,19 @@ zss_test('hard-edge geometry contract: square work surfaces, 0-2px controls and 
         'Expected resource-tree toggles to keep their visible focus outline'
     );
 
-    // 7 · Brand mark uses a flat hard-edge chamfer with no gradient.
+    // 7 · Brand mark uses a monochrome icon tile with no gradient.
     $brand = $blockFor('zss-brand-mark');
     zss_assert_true(
         $brand !== null
-            && strpos($brand, 'clip-path') !== false
+            && strpos($brand, 'border-radius: 2px') !== false
             && strpos($brand, 'gradient') === false,
-        'Expected the brand mark to use a flat hard-edge chamfer without gradients'
+        'Expected the brand mark to use a hard-edged icon tile without gradients'
     );
 
     // 8 · Existing persistence / shared entrance / reduced-motion contracts
     //     survive the geometry refactor untouched.
     zss_assert_true(
-        strpos($styles, '.zss-tree-item.is-collapsed > ul { display: none; }') !== false,
+        preg_match('/\.zss-tree-item\.is-collapsed\s*>\s*ul\s*\{\s*display:\s*none;\s*\}/s', $styles) === 1,
         'Expected collapsed branches to keep hiding child lists'
     );
     zss_assert_true(
@@ -1729,52 +1718,39 @@ zss_test('phase B snapshot workspace keeps ledger inventory order and hard-edge 
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
     $translations = file_get_contents($webRoot . '/i18n.php');
 
-    // Workspace order: dataset selection toolbar → context strip → ledger
-    // inventory panel → activity strip.
-    $toolbar = strpos($page, 'zss-snapshots-toolbar');
+    // Workspace order: context strip → 30-day activity strip → snapshot timeline.
     $context = strpos($page, 'zss-context-strip');
-    $ledger = strpos($page, 'id="snapshots-timeline"');
     $activity = strpos($page, 'id="activity-panel"');
+    $ledger = strpos($page, 'id="snapshots-timeline"');
     zss_assert_true(
-        $toolbar !== false && $context !== false && $ledger !== false && $activity !== false,
-        'Expected the snapshot workspace to keep toolbar, context strip, ledger, and activity panel'
+        $context !== false && $activity !== false && $ledger !== false,
+        'Expected the snapshot workspace to keep context strip, activity panel, and timeline'
     );
     zss_assert_true(
-        $toolbar < $context && $context < $ledger && $ledger < $activity,
-        'Expected snapshot workspace order: toolbar before context before ledger before activity'
+        $context < $activity && $activity < $ledger,
+        'Expected snapshot workspace order: context before activity overview before timeline'
     );
 
-    // Ledger inventory header: kicker + title + count meta hook, all scoped
-    // behind a dedicated modifier so shared page headers stay untouched.
+    // Inventory header carries title + count hook without banned eyebrow kickers.
     zss_assert_true(
-        strpos($page, 'zss-panel-header zss-panel-header--inventory') !== false,
-        'Expected the inventory ledger panel to use the ledger header modifier'
-    );
-    zss_assert_true(
-        strpos($page, 'class="zss-panel-kicker"') !== false
+        strpos($page, 'zss-panel-header zss-panel-header--inventory') !== false
+            && strpos($page, 'zss-panel-kicker') === false
             && strpos($page, 'id="snapshots-inventory-count"') !== false,
-        'Expected the inventory header to carry a kicker and a count meta hook'
-    );
-    zss_assert_true(
-        strpos($styles, '.zss-panel-header--inventory .zss-panel-kicker') !== false,
-        'Expected ledger kicker styling scoped to the inventory header modifier'
+        'Expected the inventory header to keep the count hook without redundant kickers'
     );
     zss_assert_true(
         strpos($translations, "'snapshots.inventory.title'") !== false
             && strpos($translations, "'snapshots.inventory.count'") !== false,
-        'Expected bilingual i18n keys for the inventory kicker and count'
+        'Expected bilingual i18n keys for the snapshot inventory title and count'
     );
 });
 
 zss_test('phase B empty state shares the ledger workspace syntax', function() use ($webRoot) {
     $page = file_get_contents($webRoot . '/snapshots.php');
 
-    // Both branches (with and without dataset) use the same ledger header
-    // syntax: inventory panel, empty-state hint, and dataset list all carry
-    // the --inventory modifier.
     zss_assert_true(
-        substr_count($page, 'zss-panel-header--inventory') >= 3,
-        'Expected inventory, empty-state, and dataset-list headers to share the ledger header syntax'
+        substr_count($page, 'zss-panel-header--inventory') >= 2,
+        'Expected detail inventory and dataset-list empty-state headers to share the ledger header syntax'
     );
 });
 
@@ -1782,8 +1758,6 @@ zss_test('phase B snapshot timeline rows carry origin hold tags and risk-grouped
     $script = file_get_contents($webRoot . '/assets/js/snapshots.js');
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
 
-    // Rows render through the existing timeline contract with origin/hold
-    // tags, age bars, and the hover-revealed action row.
     zss_assert_true(
         strpos($script, 'class="zss-event"') !== false
             && strpos($script, 'renderOriginTag') !== false
@@ -1801,8 +1775,8 @@ zss_test('phase B snapshot timeline rows carry origin hold tags and risk-grouped
         'Expected consecutive timeline rows to separate with a hairline for the continuous ledger'
     );
     zss_assert_true(
-        strpos($styles, '.zss-event:focus-within .zss-event-actions') !== false,
-        'Expected keyboard focus to keep revealing row actions'
+        strpos($script, 'zss-action-menu') !== false && strpos($styles, '.zss-menu-popover') !== false,
+        'Expected destructive timeline actions to stay collapsed inside the More menu popover'
     );
 });
 
@@ -1824,20 +1798,21 @@ zss_test('phase B snapshot timeline stays usable at narrow widths', function() u
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
 
     zss_assert_true(
-        strpos($styles, '.zss-event { grid-template-columns: 52px minmax(0, 1fr) auto auto auto; gap: 8px; }') !== false,
-        'Expected medium-width rules to keep the timeline grid usable with actions on the row'
+        preg_match('/\.zss-event\s*\{\s*grid-template-columns:\s*44px\s+minmax\(0,\s*1fr\)\s+auto;/s', $styles) === 1,
+        'Expected narrow-width rules to collapse timeline rows cleanly into two compact lines'
     );
     zss_assert_true(
-        strpos($styles, '.zss-agebar { display: none; }') !== false,
-        'Expected the decorative age bar to yield at medium widths without hiding key row data'
+        preg_match('/\.zss-agebar\s*\{\s*display:\s*none;\s*\}/s', $styles) === 1,
+        'Expected the decorative age bar to yield at narrow widths without hiding key row data'
     );
     zss_assert_true(
-        strpos($styles, '.zss-event-actions { grid-column: 1 / -1; justify-content: flex-start; }') !== false,
-        'Expected narrow-width rules to wrap row actions across the full row'
+        strpos($styles, '.zss-event .zss-event-actions') !== false
+            && strpos($styles, '.zss-event .zss-event-tags') !== false,
+        'Expected narrow-width rules to align event tags and actions cleanly'
     );
 });
 
-zss_test('phase C datasets and logs converge on the ledger inventory header', function() use ($webRoot) {
+zss_test('phase C datasets and logs converge on the clean inventory header and drawer', function() use ($webRoot) {
     $datasetsPage = file_get_contents($webRoot . '/datasets.php');
     $logsPage = file_get_contents($webRoot . '/logs.php');
     $datasetsScript = file_get_contents($webRoot . '/assets/js/datasets.js');
@@ -1845,28 +1820,18 @@ zss_test('phase C datasets and logs converge on the ledger inventory header', fu
     $styles = file_get_contents($webRoot . '/assets/css/next.css');
     $translations = file_get_contents($webRoot . '/i18n.php');
 
-    // Datasets: toolbar → context-strip → primary inventory ledger →
-    // secondary creation panel, all sharing the shared entrance contract.
-    $dsToolbar = strpos($datasetsPage, 'zss-page-actions');
-    $dsContext = strpos($datasetsPage, 'zss-context-strip');
-    $dsInventory = strpos($datasetsPage, 'id="datasets-table"');
-    $dsSecondary = strpos($datasetsPage, 'zss-panel--secondary');
+    // Datasets: primary inventory table + slide-over create drawer + edit modal.
     zss_assert_true(
-        $dsToolbar !== false && $dsContext !== false && $dsInventory !== false && $dsSecondary !== false,
-        'Expected the datasets workspace to keep toolbar, context-strip, primary ledger, and secondary panel'
+        strpos($datasetsPage, 'id="datasets-table"') !== false
+            && strpos($datasetsPage, 'id="create-dataset-drawer"') !== false
+            && strpos($datasetsPage, 'id="open-create-dataset-btn"') !== false,
+        'Expected the datasets workspace to keep the primary table and create dataset drawer'
     );
     zss_assert_true(
-        $dsToolbar < $dsContext && $dsContext < $dsInventory && $dsInventory < $dsSecondary,
-        'Expected datasets workspace order: toolbar before context-strip before inventory before secondary panel'
-    );
-
-    // Datasets primary ledger now uses the Phase B inventory header syntax
-    // and exposes an inventory count hook for dynamic data.
-    zss_assert_true(
-        substr_count($datasetsPage, 'zss-panel-header--inventory') >= 1
-            && strpos($datasetsPage, 'class="zss-panel-kicker"') !== false
+        strpos($datasetsPage, 'zss-panel-header--inventory') !== false
+            && strpos($datasetsPage, 'zss-panel-kicker') === false
             && strpos($datasetsPage, 'id="datasets-inventory-count"') !== false,
-        'Expected the datasets ledger to reuse the inventory header modifier and count meta hook'
+        'Expected the datasets ledger to use the inventory header without kickers or raw placeholders'
     );
 
     // The existing datasets table body and form IDs stay untouched.
@@ -1877,8 +1842,6 @@ zss_test('phase C datasets and logs converge on the ledger inventory header', fu
         );
     }
 
-    // Datasets inventory count is filled by datasets.js, derived from the
-    // same dataset payload that already drives the context strip.
     zss_assert_true(
         strpos($datasetsScript, "getElementById('datasets-inventory-count')") !== false
             && strpos($datasetsScript, "t('datasets.inventory.count'") !== false
@@ -1887,54 +1850,32 @@ zss_test('phase C datasets and logs converge on the ledger inventory header', fu
         'Expected datasets.js to fill the inventory count from visible, enabled, and snapshot_count data'
     );
 
-    // Logs: toolbar → compact status row → ledger. The status hook moves
-    // inside a status row, but the JS contract is preserved.
-    $lgToolbar = strpos($logsPage, 'zss-page-actions');
+    // Logs: embedded status bar inside the single logs panel before the table.
     $lgStatus = strpos($logsPage, 'id="log-status"');
     $lgLedger = strpos($logsPage, 'id="logs-table"');
     zss_assert_true(
-        $lgToolbar !== false && $lgStatus !== false && $lgLedger !== false,
-        'Expected the logs workspace to keep toolbar, status row, and ledger table'
+        $lgStatus !== false && $lgLedger !== false && $lgStatus < $lgLedger,
+        'Expected the logs workspace to place the status bar before the log table'
     );
-    zss_assert_true(
-        $lgToolbar < $lgStatus && $lgStatus < $lgLedger,
-        'Expected logs workspace order: toolbar before status row before ledger'
-    );
-
-    // Logs ledger now uses the inventory header and exposes a count hook.
     zss_assert_true(
         strpos($logsPage, 'zss-panel-header zss-panel-header--inventory') !== false
-            && strpos($logsPage, 'class="zss-panel-kicker"') !== false
+            && strpos($logsPage, 'zss-panel-kicker') === false
             && strpos($logsPage, 'id="logs-inventory-count"') !== false,
-        'Expected the logs ledger to reuse the inventory header modifier and count meta hook'
+        'Expected the logs ledger to expose the count hook without redundant kickers'
     );
-
-    // Logs inventory count is filled by logs.js alongside the existing
-    // renderLogStatus + table render, so empty/loaded/missing paths all
-    // get a count update.
     zss_assert_true(
         strpos($logsScript, "getElementById('logs-inventory-count')") !== false
             && strpos($logsScript, "t('logs.inventory.count'") !== false,
         'Expected logs.js to fill the inventory count from loaded log data'
     );
 
-    // The three-column time/level/message table keeps its hairline
-    // ledger, single-line message, and shared table chrome.
     zss_assert_true(
-        strpos($styles, '.zss-log-table { min-width: 760px; }') !== false
-            && strpos($styles, '.zss-log-message { white-space: nowrap !important;') !== false
+        strpos($styles, '.zss-log-table { width: 100%; }') !== false
+            && preg_match('/\.zss-log-message\s*\{[^}]*white-space:\s*pre-wrap;/s', $styles) === 1
             && strpos($styles, '.zss-log-table-wrap { max-height: 600px; }') !== false,
-        'Expected the log table to keep its hairline ledger, single-line message, and bounded height'
+        'Expected the log table to keep its hairline ledger, wrapping message, and bounded height'
     );
 
-    // Secondary panel modifier stays purely geometric, not a new colour system.
-    zss_assert_true(
-        strpos($styles, '.zss-panel--secondary .zss-panel-header { padding: 12px 20px 10px; }') !== false
-            && strpos($styles, '.zss-panel--secondary .zss-panel-kicker') !== false,
-        'Expected the secondary panel modifier to tighten header geometry without introducing new colours'
-    );
-
-    // Bilingual i18n keys for the new inventory meta hooks stay in sync.
     foreach (['datasets.inventory.title', 'datasets.inventory.count', 'logs.inventory.title', 'logs.inventory.count'] as $key) {
         zss_assert_true(
             substr_count($translations, "'" . $key . "'") === 2,
@@ -1948,34 +1889,25 @@ zss_test('phase D: overview workspace keeps the ledger ordering and the dataset 
     $overview = file_get_contents($webRoot . '/assets/js/overview.js');
     $translations = file_get_contents($webRoot . '/i18n.php');
 
-    // Reading order: stats → recency → console → inventory. Each section must
-    // still carry its data-zss-entrance so the entrance animation does not
-    // regress.
-    $statsPos = strpos($index, 'zss-context-strip zss-context-strip--stats');
-    $recencyPos = strpos($index, 'zss-context-strip zss-context-strip--recency');
+    // Reading order: unified stats → console → inventory.
+    $statsPos = strpos($index, 'zss-context-strip zss-context-strip--overview');
     $consolePos = strpos($index, 'id="protection-ring"');
     $inventoryPos = strpos($index, 'zss-panel-header--inventory');
     zss_assert_true(
-        $statsPos !== false && $recencyPos !== false && $consolePos !== false && $inventoryPos !== false,
-        'Expected the four Overview workspace sections to be present'
+        $statsPos !== false && $consolePos !== false && $inventoryPos !== false,
+        'Expected the Overview workspace sections to be present'
     );
     zss_assert_true(
-        $statsPos < $recencyPos && $recencyPos < $consolePos && $consolePos < $inventoryPos,
-        'Expected the Overview sections to read stats → recency → console → inventory'
+        $statsPos < $consolePos && $consolePos < $inventoryPos,
+        'Expected the Overview sections to read summary → console → inventory'
     );
 
-    // The inventory header reuses the shared .zss-panel-header--inventory
-    // primitive (kicker + h2 + caption + count) instead of inventing a new
-    // header pattern.
     zss_assert_true(
-        strpos($index, 'zss-panel-kicker') !== false
-            && strpos($index, 'zss-panel-caption') !== false
+        strpos($index, 'zss-panel-kicker') === false
             && strpos($index, 'id="dataset-inventory-count"') !== false,
-        'Expected the dataset inventory header to reuse the ledger kicker/caption/count primitive'
+        'Expected the dataset inventory header to show the count without redundant kickers'
     );
 
-    // Legacy data hooks for the existing tables, ring, and space list must
-    // still be bound — phase D is a header refit, not a data refactor.
     foreach (
         [
             'dataset-count', 'enabled-count', 'snapshot-count', 'readonly-count',
@@ -1989,30 +1921,17 @@ zss_test('phase D: overview workspace keeps the ledger ordering and the dataset 
         );
     }
 
-    // Inventory count is aggregated client-side from the already-shared
-    // datasets payload — no new API call, no new endpoint.
     zss_assert_true(
-        strpos($overview, "document.getElementById('dataset-inventory-count')") !== false,
-        'Expected overview.js to bind the dataset inventory count from shared datasets'
-    );
-    // The dataset list is rendered by renderOverviewDatasets(), which receives
-    // the already-unwrapped array; the aggregate still comes from that shared
-    // payload rather than a second API call.
-    zss_assert_true(
-        strpos($overview, 'updateDatasetInventoryCount(datasets)') !== false,
-        'Expected overview.js to aggregate visible / enabled / total snapshots from the shared payload'
-    );
-    zss_assert_true(
-        strpos($overview, "fetchDatasetsShared()") !== false
+        strpos($overview, "document.getElementById('dataset-inventory-count')") !== false
+            && strpos($overview, 'updateDatasetInventoryCount(datasets)') !== false
+            && strpos($overview, "fetchDatasetsShared()") !== false
             && strpos($overview, "datasets.meta.overview") !== false
             && strpos($overview, "zssCacheGet('overview')") !== false
             && strpos($overview, "fetchData('../api/datasets.php'") === false,
         'Expected overview.js to render cached and fresh overview metadata from its shared datasets response'
     );
 
-    // Inventory i18n keys land once per locale so the ledger header never
-    // falls back to a raw key in either language.
-    foreach (['overview.inventory.kicker', 'overview.inventory.caption', 'overview.inventory.count'] as $key) {
+    foreach (['overview.inventory.count', 'overview.description'] as $key) {
         zss_assert_true(
             substr_count($translations, "'" . $key . "'") === 2,
             "Expected {$key} to be defined once per locale (found " . substr_count($translations, "'" . $key . "'") . ")"
@@ -2020,38 +1939,14 @@ zss_test('phase D: overview workspace keeps the ledger ordering and the dataset 
     }
 });
 
-zss_test('phase D: settings page opens with an environment context strip and inventory panel headers', function() use ($webRoot) {
+zss_test('phase D: settings page uses a clean single-column settings panel without duplicate env strip', function() use ($webRoot) {
     $settings = file_get_contents($webRoot . '/settings.php');
-    $translations = file_get_contents($webRoot . '/i18n.php');
-    $styles = file_get_contents($webRoot . '/assets/css/next.css');
 
-    // Top of the page: a single .zss-context-strip zss-context-strip--env with
-    // three labelled cells (browser language, effective theme, host theme).
-    $envStripPos = strpos($settings, 'zss-context-strip zss-context-strip--env');
     zss_assert_true(
-        $envStripPos !== false && $envStripPos < strpos($settings, 'zss-settings-grid'),
-        'Expected the Settings page to open with an environment context-strip above the settings grid'
-    );
-    foreach (
-        [
-            'settings-env-browser-language',
-            'settings-env-effective-theme',
-            'settings-env-host-theme',
-        ] as $hook
-    ) {
-        zss_assert_true(
-            strpos($settings, "id=\"{$hook}\"") !== false,
-            "Expected Settings environment strip to bind #{$hook}"
-        );
-    }
-
-    // Each of the two configuration panels (language + theme) now uses the
-    // shared --inventory header (kicker + h2 + caption) and keeps every
-    // existing form/data ID intact.
-    $inventoryHeaderCount = substr_count($settings, 'zss-panel-header--inventory');
-    zss_assert_true(
-        $inventoryHeaderCount >= 2,
-        'Expected the language and theme panels to both adopt the --inventory header'
+        strpos($settings, 'zss-panel zss-settings-panel') !== false
+            && substr_count($settings, 'class="zss-setting-row"') === 2
+            && strpos($settings, 'zss-context-strip--env') === false,
+        'Expected Settings to use a single-column panel with two setting rows and no redundant env strip'
     );
     foreach (
         [
@@ -2061,38 +1956,7 @@ zss_test('phase D: settings page opens with an environment context strip and inv
     ) {
         zss_assert_true(
             strpos($settings, "id=\"{$hook}\"") !== false,
-            "Expected existing Settings data hook #{$hook} to remain after phase D"
-        );
-    }
-
-    // Strip styling exists and only sets grid geometry — no new colour
-    // system, fonts, or shadows.
-    zss_assert_true(
-        strpos($styles, '.zss-context-strip--env { grid-template-columns: repeat(3, minmax(160px, 1fr)); }') !== false,
-        'Expected .zss-context-strip--env to use shared geometry-only styling'
-    );
-    zss_assert_true(
-        strpos($styles, '.zss-context-strip--env .zss-context-stat strong { font-size: 14px;') !== false,
-        'Expected the env strip strong style to tighten typography without a new font family'
-    );
-    zss_assert_true(
-        strpos($settings, 'zss-context-strip--env') !== false
-            && strpos($settings, 'zss-context-strip zss-context-strip--env') !== false,
-        'Expected the env strip to render as a shared .zss-context-strip with the env modifier'
-    );
-
-    // Bilingual i18n keys land once per locale for the env strip.
-    foreach (
-        [
-            'settings.context_strip.title',
-            'settings.context_strip.browser_language',
-            'settings.context_strip.effective_theme',
-            'settings.context_strip.host_theme',
-        ] as $key
-    ) {
-        zss_assert_true(
-            substr_count($translations, "'" . $key . "'") === 2,
-            "Expected {$key} to be defined once per locale (found " . substr_count($translations, "'" . $key . "'") . ")"
+            "Expected existing Settings data hook #{$hook} to remain"
         );
     }
 });
@@ -2102,11 +1966,9 @@ zss_test('phase D: new chrome is hard-edged and respects reduced motion', functi
     $index = file_get_contents($webRoot . '/index.php');
     $settings = file_get_contents($webRoot . '/settings.php');
 
-    // Hard-edge discipline: the inventory header and env strip must not
-    // introduce a new colour, font, shadow, or background-image.
     $hardEdgeChecks = [
         '.zss-panel-header--inventory {' => 'padding',
-        '.zss-context-strip--env {' => 'grid-template-columns',
+        '.zss-settings-panel {' => 'max-width',
     ];
     foreach ($hardEdgeChecks as $selector => $expectedProperty) {
         $offset = strpos($styles, $selector);
@@ -2129,24 +1991,90 @@ zss_test('phase D: new chrome is hard-edged and respects reduced motion', functi
         );
     }
 
-    // The existing prefers-reduced-motion block still disables all keyframe
-    // animations, including the entrance choreography that carries phase D
-    // surfaces (data-zss-entrance=0..3 on Overview, 0..1 on Settings).
     zss_assert_true(
-        strpos($styles, '@media (prefers-reduced-motion: reduce)') !== false,
-        'Expected a reduced-motion media query to be present in next.css'
-    );
-    zss_assert_true(
-        strpos($styles, 'prefers-reduced-motion') !== false
+        strpos($styles, '@media (prefers-reduced-motion: reduce)') !== false
             && strpos($styles, 'animation: none') !== false,
         'Expected reduced-motion to disable keyframe animations project-wide'
     );
     zss_assert_true(
-        strpos($index, 'data-zss-entrance="3"') !== false
-            && strpos($settings, 'data-zss-entrance="0"') !== false
-            && strpos($settings, 'data-zss-entrance="1"') !== false,
-        'Expected phase D surfaces to still expose data-zss-entrance hooks for the shared entrance sequence'
+        strpos($index, 'data-zss-entrance="2"') !== false
+            && strpos($settings, 'data-zss-entrance="0"') !== false,
+        'Expected Overview and Settings surfaces to expose data-zss-entrance hooks'
     );
+});
+
+zss_test('visual audit regressions stay fixed across css, templates, and i18n', function() use ($webRoot) {
+    $styles = file_get_contents($webRoot . '/assets/css/next.css');
+    $datasetsPage = file_get_contents($webRoot . '/datasets.php');
+    $logsPage = file_get_contents($webRoot . '/logs.php');
+    $shell = file_get_contents($webRoot . '/layout/shell.php');
+    $translations = file_get_contents($webRoot . '/i18n.php');
+
+    // S1/S2/S4: font inheritance, base font size, and zero purple fallback.
+    zss_assert_true(
+        strpos($styles, 'font: inherit;') !== false
+            && strpos($styles, 'font-size: var(--zss-fs-base);') !== false
+            && strpos($styles, '#edeaef') === false,
+        'Expected font inheritance, base font size token, and zero purple #edeaef fallback'
+    );
+
+    // B1: no uninterpolated template placeholders printed by PHP before JS spans.
+    zss_assert_true(
+        strpos($datasetsPage, "zss_t('datasets.inventory.count')") === false
+            && strpos($logsPage, "zss_t('logs.inventory.count')") === false,
+        'Expected datasets and logs headers not to echo raw placeholder strings before JS fills counts'
+    );
+
+    // B2: keep gauge and age bar fill tiers must be styled in CSS.
+    zss_assert_true(
+        strpos($styles, '.zss-keep-gauge .zss-bar-fill.ok') !== false
+            && strpos($styles, '.zss-keep-gauge .zss-bar-fill.high') !== false
+            && strpos($styles, '.zss-agebar .zss-bar-fill.ok') !== false,
+        'Expected keep gauge and age bar fill tiers to carry visible background rules'
+    );
+
+    // B5: console grid stacks to 1fr on narrow viewports.
+    $mobileBlock = zss_css_top_level_block($styles, '@media (max-width: 860px)');
+    zss_assert_true(
+        $mobileBlock !== null && strpos($mobileBlock, '.zss-console-grid') !== false && strpos($mobileBlock, 'grid-template-columns: 1fr') !== false,
+        'Expected console grid to stack to a single column below 860px'
+    );
+
+    // S8: sidebar status pill uses dynamic JS hook instead of hardcoded Enabled.
+    zss_assert_true(
+        strpos($shell, 'id="zss-sidebar-status-text"') !== false
+            && strpos($shell, "zss_t('common.enabled')") === false,
+        'Expected sidebar footer to show live dataset summary rather than hardcoded Enabled text'
+    );
+
+    // Bilingual sync check for newly introduced keys.
+    foreach (
+        [
+            'overview.description',
+            'overview.space.details',
+            'overview.space.info',
+            'overview.space.zero_group',
+            'overview.space.zero_group_one',
+            'datasets.description',
+            'datasets.create.advanced',
+            'datasets.readonly_short',
+            'snapshots.timeline.days_ago_one',
+            'snapshots.actions.more',
+            'snapshots.selector_all',
+            'logs.description',
+            'sidebar.status_summary',
+            'sidebar.status_loading',
+            'time.just_now',
+            'time.minutes_ago',
+            'time.hours_ago',
+            'time.days_ago',
+        ] as $key
+    ) {
+        zss_assert_true(
+            substr_count($translations, "'" . $key . "'") === 2,
+            "Expected {$key} to be defined once per locale"
+        );
+    }
 });
 
 zss_test('snapshot detail switches datasets in place without full page reloads', function() use ($webRoot) {

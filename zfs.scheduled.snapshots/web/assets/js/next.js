@@ -159,6 +159,26 @@ function formatTimestamp(timestamp) {
     return date.toLocaleString(ZSS_LOCALE === 'zh-CN' ? 'zh-CN' : 'en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+function zssCloseIconSvg() {
+    return '<svg class="zss-svg-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+}
+
+function formatRelativeTime(timestamp) {
+    if (!timestamp) return '-';
+    const tsMs = Number(timestamp) * 1000;
+    if (!Number.isFinite(tsMs)) return '-';
+    const diffSec = Math.floor((Date.now() - tsMs) / 1000);
+    if (diffSec < 0) return formatTimestamp(timestamp);
+    if (diffSec < 60) return t('time.just_now', 'Just now');
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return t('time.minutes_ago', '{n}m ago', { n: diffMin });
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return t('time.hours_ago', '{n}h ago', { n: diffHours });
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays <= 30) return t('time.days_ago', '{n}d ago', { n: diffDays });
+    return formatTimestamp(timestamp);
+}
+
 function formatBytes(bytes) {
     const value = Number(bytes);
     if (!Number.isFinite(value) || value < 0) return '-';
@@ -495,16 +515,18 @@ function zssConfirmAction(options = {}) {
             <div class="zss-action-dialog" role="dialog" aria-modal="true">
                 <div class="zss-action-dialog-header">
                     <h2>${escapeHtml(options.title || t('common.confirm', 'Confirm'))}</h2>
-                    <button class="zss-icon-button" type="button" data-zss-confirm-cancel aria-label="${escapeHtml(t('common.close', 'Close'))}">×</button>
+                    <button class="zss-icon-button" type="button" data-zss-confirm-cancel aria-label="${escapeHtml(t('common.close', 'Close'))}">${zssCloseIconSvg()}</button>
                 </div>
-                <p>${escapeHtml(options.message || '')}</p>
-                ${options.detail ? `<div class="zss-action-detail">${escapeHtml(options.detail)}</div>` : ''}
-                ${hasInput ? `
-                    <label class="zss-action-field">
-                        <span>${escapeHtml(options.inputLabel || '')}</span>
-                        <input class="zss-input" type="text" data-zss-confirm-input value="${escapeHtml(options.inputValue || '')}" autocomplete="off">
-                    </label>
-                ` : ''}
+                <div class="zss-action-dialog-body">
+                    <p>${escapeHtml(options.message || '')}</p>
+                    ${options.detail ? `<div class="zss-action-detail">${escapeHtml(options.detail)}</div>` : ''}
+                    ${hasInput ? `
+                        <label class="zss-action-field">
+                            <span>${escapeHtml(options.inputLabel || '')}</span>
+                            <input class="zss-input" type="text" data-zss-confirm-input value="${escapeHtml(options.inputValue || '')}" autocomplete="off">
+                        </label>
+                    ` : ''}
+                </div>
                 <div class="zss-action-dialog-footer">
                     <button class="zss-btn zss-btn-secondary" type="button" data-zss-confirm-cancel data-zss-confirm-footer-cancel>${escapeHtml(options.cancelText || t('common.cancel', 'Cancel'))}</button>
                     <button class="zss-btn ${options.danger ? 'zss-btn-danger' : 'zss-btn-primary'}" type="button" data-zss-confirm-ok>${escapeHtml(options.confirmText || t('common.confirm', 'Confirm'))}</button>
@@ -592,7 +614,7 @@ function zssToast(options = {}) {
     toast.innerHTML = `
         <strong>${escapeHtml(options.title || '')}</strong>
         ${options.message ? `<span>${escapeHtml(options.message)}</span>` : ''}
-        <button type="button" aria-label="${escapeHtml(t('common.close', 'Close'))}">×</button>
+        <button type="button" aria-label="${escapeHtml(t('common.close', 'Close'))}">${zssCloseIconSvg()}</button>
     `;
 
     // Exit: fade/slide out before removal so the toast does not blink away.
@@ -877,9 +899,29 @@ function bindResourceTree(container) {
     });
 }
 
+function updateSidebarStatus(datasets) {
+    const pill = document.getElementById('zss-sidebar-status');
+    const textEl = document.getElementById('zss-sidebar-status-text');
+    if (!pill || !textEl) return;
+    const list = Array.isArray(datasets) ? datasets : [];
+    const total = list.length;
+    const enabled = list.filter(ds => ds && ds.enabled).length;
+    const dot = pill.querySelector('.zss-dot');
+    if (dot) {
+        dot.classList.remove('is-loading');
+        dot.classList.toggle('is-idle', enabled === 0);
+    }
+    textEl.textContent = t('sidebar.status_summary', '{enabled}/{total} enabled', { enabled, total });
+}
+
 async function loadResourceTree(preloadedData) {
     const container = document.getElementById('zss-resource-tree');
     if (!container) return;
+
+    const cachedPayload = zssCacheGet('datasets');
+    if (cachedPayload && cachedPayload.ok && Array.isArray(cachedPayload.data)) {
+        updateSidebarStatus(cachedPayload.data);
+    }
 
     const data = preloadedData || await fetchDatasetsShared();
     if (!data || !data.ok) {
@@ -892,6 +934,7 @@ async function loadResourceTree(preloadedData) {
     }
 
     const datasets = data.data || [];
+    updateSidebarStatus(datasets);
     if (datasets.length === 0) {
         container.innerHTML = `<div class="zss-tree-message">${escapeHtml(t('datasets.empty', 'No datasets'))}</div>`;
         clearResourceTreeCache();

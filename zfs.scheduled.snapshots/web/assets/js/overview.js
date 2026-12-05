@@ -27,7 +27,7 @@ function animateProtectionRing(ring, valueEl, targetPercent) {
     };
     const finalize = () => {
         if (!paint(targetPercent)) return;
-        ring.setAttribute('aria-label', `${t('overview.console.protected_ring', 'Protection window')} — ${targetPercent}%`);
+        ring.setAttribute('aria-label', `${t('overview.console.protected_ring', 'Protected ratio')} — ${targetPercent}%`);
     };
 
     // Already swept on this page load: skip the entrance animation but still
@@ -45,7 +45,7 @@ function animateProtectionRing(ring, valueEl, targetPercent) {
     }
 
     const startedAt = performance.now();
-    const duration = 950;
+    const duration = 500;
     // ease-out cubic, matches --zss-ease-out intent from the motion study.
     const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
     const frame = now => {
@@ -88,7 +88,7 @@ async function loadOverview(options = {}) {
     if (!datasets || !datasets.ok) {
         if (!(cachedDatasets && cachedDatasets.ok)) {
             if (!options.preserveDisplayed) {
-                renderTableMessage('datasets-table', `${t('common.load_failed', 'Load failed')}: ${datasets?.error?.message || t('common.api_error', 'API error')}`, 7);
+                renderTableMessage('datasets-table', `${t('common.load_failed', 'Load failed')}: ${datasets?.error?.message || t('common.api_error', 'API error')}`, 6);
                 renderSpaceUsage(null);
             }
         } else {
@@ -115,7 +115,19 @@ async function loadOverview(options = {}) {
     return datasets;
 }
 
+function initSpaceDetailsToggle() {
+    const detailsToggle = document.getElementById('space-details-toggle');
+    const spaceList = document.getElementById('space-list');
+    if (detailsToggle && spaceList) {
+        detailsToggle.addEventListener('click', () => {
+            const expanded = spaceList.classList.toggle('is-details-open');
+            detailsToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        });
+    }
+}
+
 document.addEventListener('DOMContentLoaded', loadOverview);
+document.addEventListener('DOMContentLoaded', initSpaceDetailsToggle);
 window.zssStaleRetryHandlers.overview = () => zssStaleKeys.has('datasets')
     ? loadOverview({ preserveDisplayed: true })
     : Promise.resolve();
@@ -142,8 +154,26 @@ function renderOverview(payload) {
             })
             : '';
     }
-    document.getElementById('last-snapshot').textContent = data.last_snapshot_at ? formatTimestamp(data.last_snapshot_at) : '-';
-    document.getElementById('last-dataset').textContent = data.last_snapshot_dataset || '-';
+    const lastSnapshotEl = document.getElementById('last-snapshot');
+    if (lastSnapshotEl) {
+        if (data.last_snapshot_at) {
+            lastSnapshotEl.textContent = typeof formatRelativeTime === 'function'
+                ? formatRelativeTime(data.last_snapshot_at)
+                : formatTimestamp(data.last_snapshot_at);
+            if (typeof lastSnapshotEl.setAttribute === 'function') {
+                lastSnapshotEl.setAttribute('title', formatTimestamp(data.last_snapshot_at));
+            }
+        } else {
+            lastSnapshotEl.textContent = '-';
+        }
+    }
+    const lastDatasetEl = document.getElementById('last-dataset');
+    if (lastDatasetEl) {
+        lastDatasetEl.textContent = data.last_snapshot_dataset || '-';
+        if (typeof lastDatasetEl.setAttribute === 'function' && data.last_snapshot_dataset) {
+            lastDatasetEl.setAttribute('title', data.last_snapshot_dataset);
+        }
+    }
     renderProtectionRing(data);
 }
 
@@ -161,20 +191,22 @@ function renderOverviewDatasets(payload) {
     tbody.innerHTML = '';
 
     if (datasets.length === 0) {
-        renderTableMessage('datasets-table', t('datasets.empty', 'No datasets'), 7);
+        renderTableMessage('datasets-table', t('datasets.empty', 'No datasets'), 6);
         return;
     }
 
     datasets.forEach(ds => {
         const row = document.createElement('tr');
+        const roBadge = ds.readonly
+            ? `<span class="zss-badge zss-badge-info" title="${escapeHtml(t('datasets.fields.readonly', 'Automatically protect new scheduled snapshots'))}">${escapeHtml(t('datasets.readonly_short', 'RO'))}</span>`
+            : '';
         row.innerHTML = `
-            <td>${escapeHtml(ds.name)}</td>
-            <td>${renderEnabledBadge(ds.enabled)}</td>
+            <td><a class="zss-dataset-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(ds.name)}</a></td>
+            <td><span class="zss-cell-stack">${renderEnabledBadge(ds.enabled)}${roBadge}</span></td>
             <td>${escapeHtml(frequencyLabel(ds.frequency))}</td>
-            <td>${escapeHtml(ds.keep ?? '-')}</td>
-            <td>${renderReadonlyBadge(ds.readonly)}</td>
-            <td>${escapeHtml(ds.snapshot_count ?? 0)}</td>
-            <td><a class="zss-btn zss-btn-secondary" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(t('snapshots.view', 'View snapshots'))}</a></td>
+            <td class="zss-num zss-num-col">${escapeHtml(ds.keep ?? '-')}</td>
+            <td class="zss-num zss-num-col">${escapeHtml(ds.snapshot_count ?? 0)}</td>
+            <td><a class="zss-inline-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(t('snapshots.view', 'View snapshots'))} <span aria-hidden="true">&rarr;</span></a></td>
         `;
         tbody.appendChild(row);
     });
@@ -280,7 +312,7 @@ function renderSpaceUsage(datasets) {
             ? t('overview.space.unknown', 'Source breakdown unavailable')
             : '';
     const legend = `<div class="zss-space-legend" aria-label="${escapeHtml(t('overview.space.legend', 'Exclusive-space source estimates'))}">${origins.map(([key, label]) => `<span class="zss-space-legend-item"><i class="zss-space-swatch zss-space-swatch--${key}" aria-hidden="true"></i>${escapeHtml(label)}</span>`).join('')}</div>`;
-    list.innerHTML = rows.map(row => {
+    const renderRow = row => {
         const totalRatio = maxBytes > 0 && row.totalBytes !== null ? row.totalBytes / maxBytes : 0;
         const segments = row.showSegments
             ? origins.map(([key, label]) => {
@@ -309,7 +341,20 @@ function renderSpaceUsage(datasets) {
                 ${sourceValues ? `<span class="zss-space-breakdown">${sourceValues}</span>` : ''}
             </div>
         `;
-    }).join('') + legend;
+    };
+    const nonZeroRows = rows.filter(row => !(row.totalBytes === 0 && row.status === 'ok'));
+    const zeroRows = rows.filter(row => row.totalBytes === 0 && row.status === 'ok');
+    let rowsHtml;
+    if (nonZeroRows.length > 0 && zeroRows.length > 0) {
+        const zeroSummary = zeroRows.length === 1
+            ? t('overview.space.zero_group_one', '1 dataset with 0 B snapshot space')
+            : t('overview.space.zero_group', '{count} datasets with 0 B snapshot space', { count: zeroRows.length });
+        rowsHtml = nonZeroRows.map(renderRow).join('')
+            + `<details class="zss-space-zero-group"><summary>${escapeHtml(zeroSummary)}</summary><div class="zss-space-zero-rows">${zeroRows.map(renderRow).join('')}</div></details>`;
+    } else {
+        rowsHtml = rows.map(renderRow).join('');
+    }
+    list.innerHTML = legend + rowsHtml;
 
     armSpaceBarsOnce(list);
 

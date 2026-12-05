@@ -140,7 +140,7 @@ $nextNavItems = [
     <div class="zss-app-shell">
         <aside class="zss-sidebar">
             <a class="zss-brand zss-shell-brand" href="<?php echo htmlspecialchars(withLang('index.php')); ?>">
-                <span class="zss-brand-mark zss-shell-brand-mark" aria-hidden="true">Z</span>
+                <span class="zss-brand-mark zss-shell-brand-mark" aria-hidden="true"><?php echo zss_next_icon('camera'); ?></span>
                 <span class="zss-brand-text"><?php echo htmlspecialchars(zss_t('app.title')); ?></span>
             </a>
             <!-- Phase A resource-rail skeleton: the app title doubles as the
@@ -198,28 +198,42 @@ $nextNavItems = [
                 </script>
             </section>
             <div class="zss-sidebar-footer">
-                <span class="zss-service-pill"><span class="zss-dot" aria-hidden="true"></span><?php echo htmlspecialchars(zss_t('common.enabled')); ?></span>
-            </div>
-        </aside>
-        <main class="zss-main">
-            <!-- Workspace header: title/description stay the workspace h1;
-                 locale/theme tools compress into a compact tool cluster. -->
-            <header class="zss-topbar">
-                <div class="zss-workspace-heading">
-                    <h1><?php echo htmlspecialchars($nextPageTitle); ?></h1>
-                    <p><?php echo htmlspecialchars($nextPageDescription); ?></p>
+                <div id="zss-sidebar-status" class="zss-service-pill" role="status">
+                    <span class="zss-dot is-loading" aria-hidden="true"></span>
+                    <span id="zss-sidebar-status-text"><?php echo htmlspecialchars(zss_t('sidebar.status_loading')); ?></span>
                 </div>
-                <div class="zss-topbar-actions">
+                <div class="zss-sidebar-tools">
                     <button id="global-theme-toggle" class="zss-icon-action zss-tool-button" type="button" onclick="cycleThemePreference()" aria-label="<?php echo htmlspecialchars(zss_t('settings.theme.toggle')); ?>" title="<?php echo htmlspecialchars(zss_t('settings.theme.toggle')); ?>">
                         <span id="global-theme-toggle-icon" aria-hidden="true"><?php echo zss_next_icon('sun'); ?></span>
                     </button>
-                    <select id="global-language-switcher" class="zss-select zss-tool-select" onchange="setLocale(this.value)">
+                    <select id="global-language-switcher" class="zss-select zss-tool-select" aria-label="<?php echo htmlspecialchars(zss_t('lang.label')); ?>" onchange="setLocale(this.value)">
                         <option value="auto" <?php echo $currentLocalePreference === 'auto' ? 'selected' : ''; ?>><?php echo htmlspecialchars(zss_t('settings.language.option.auto')); ?></option>
                         <?php foreach ($availableLanguages as $locale => $label): ?>
                             <option value="<?php echo htmlspecialchars($locale); ?>" <?php echo $locale === $currentLocalePreference ? 'selected' : ''; ?>><?php echo htmlspecialchars($label); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
+            </div>
+        </aside>
+        <main class="zss-main">
+            <header class="zss-topbar">
+                <div class="zss-workspace-heading">
+                    <?php if (!empty($nextPageTitleHtml)): ?>
+                        <div class="zss-workspace-title-row"><h1><?php echo $nextPageTitleHtml; ?></h1><?php if (!empty($nextPageTitleBadgeHtml)): echo $nextPageTitleBadgeHtml; endif; ?></div>
+                    <?php else: ?>
+                        <h1><?php echo htmlspecialchars($nextPageTitle); ?></h1>
+                    <?php endif; ?>
+                    <?php if (!empty($nextPageSubtitleHtml)): ?>
+                        <p><?php echo $nextPageSubtitleHtml; ?></p>
+                    <?php elseif (!empty($nextPageDescription)): ?>
+                        <p><?php echo htmlspecialchars($nextPageDescription); ?></p>
+                    <?php endif; ?>
+                </div>
+                <?php if (!empty($nextTopbarActionsHtml)): ?>
+                    <div class="zss-topbar-actions">
+                        <?php echo $nextTopbarActionsHtml; ?>
+                    </div>
+                <?php endif; ?>
             </header>
             <!-- data-zss-entered arms the shared page entrance in the initial
                  HTML (before first paint), so it plays exactly once per full

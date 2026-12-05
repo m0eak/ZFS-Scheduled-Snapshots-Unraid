@@ -81,6 +81,7 @@ async function createDataset(button = null) {
             document.getElementById('new-dataset-mountpoint').value = '';
             document.getElementById('new-dataset-quota').value = '';
             updateDefaultMountpointHint();
+            closeCreateDrawer();
             invalidateDatasetsCache();
             zssInvalidateDataCache();
             await loadDatasets();
@@ -102,6 +103,7 @@ async function createDataset(button = null) {
 }
 
 function updateDatasetContext(datasets) {
+    updateDatasetInventoryCount(datasets);
     const datasetCount = document.getElementById('ctx-dataset-count');
     const enabledCount = document.getElementById('ctx-enabled-count');
     const snapshotCount = document.getElementById('ctx-snapshot-count');
@@ -109,7 +111,6 @@ function updateDatasetContext(datasets) {
     datasetCount.textContent = datasets.length;
     enabledCount.textContent = datasets.filter(ds => ds.enabled).length;
     snapshotCount.textContent = datasets.reduce((sum, ds) => sum + (ds.snapshot_count || 0), 0);
-    updateDatasetInventoryCount(datasets);
 }
 
 function updateDatasetInventoryCount(datasets) {
@@ -146,7 +147,7 @@ async function loadDatasets(options = {}) {
     if (!data || !data.ok) {
         if (!(cached && cached.ok)) {
             if (!options.preserveDisplayed) {
-                renderTableMessage('datasets-table', `${t('common.load_failed', 'Load failed')}: ${data?.error?.message || t('common.api_error', 'API error')}`, 10);
+                renderTableMessage('datasets-table', `${t('common.load_failed', 'Load failed')}: ${data?.error?.message || t('common.api_error', 'API error')}`, 6);
             }
         } else {
             zssNotifyStale(data?.error);
@@ -202,22 +203,29 @@ function renderDatasetsTable(payload, options = {}) {
     tbody.innerHTML = '';
     datasetsRenderState = { key, stale: !!options.stale };
     if (currentDatasets.length === 0) {
-        renderTableMessage('datasets-table', t('datasets.empty', 'No datasets'), 10);
+        renderTableMessage('datasets-table', t('datasets.empty', 'No datasets'), 6);
         return;
     }
     currentDatasets.forEach(ds => {
         const row = document.createElement('tr');
+        const roBadge = ds.readonly
+            ? `<span class="zss-badge zss-badge-info" title="${escapeHtml(t('datasets.fields.readonly', 'Automatically protect new scheduled snapshots'))}">${escapeHtml(t('datasets.readonly_short', 'RO'))}</span>`
+            : '';
+        const scheduleDetail = ds.enabled ? escapeHtml(frequencyLabel(ds.frequency)) : '&mdash;';
+        const retainDays = Number(ds.retain_days);
+        const retainSub = Number.isFinite(retainDays) && retainDays > 0
+            ? `<span class="zss-retention-sub">&middot; ${renderReadonlyWindow(ds)}</span>`
+            : '';
+        const lastSnapSub = ds.latest_snapshot_at
+            ? `<span class="zss-cell-sub" title="${escapeHtml(formatTimestamp(ds.latest_snapshot_at))}">&nbsp;&middot; ${escapeHtml(typeof formatRelativeTime === 'function' ? formatRelativeTime(ds.latest_snapshot_at) : formatTimestamp(ds.latest_snapshot_at))}</span>`
+            : '';
         row.innerHTML = `
-            <td><a class="zss-dataset-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(ds.name)}</a></td>
-            <td><span class="zss-badge ${ds.enabled ? 'zss-badge-success' : 'zss-badge-muted'}">${escapeHtml(ds.enabled ? t('common.enabled', 'Enabled') : t('common.disabled', 'Disabled'))}</span></td>
-            <td>${escapeHtml(frequencyLabel(ds.frequency))}</td>
-            <td>${renderKeepGauge(ds)}</td>
-            <td>${renderReadonlyWindow(ds)}</td>
-            <td><span class="zss-badge ${ds.readonly ? 'zss-badge-info' : 'zss-badge-muted'}">${escapeHtml(ds.readonly ? t('common.yes', 'Yes') : t('common.no', 'No'))}</span></td>
+            <td><span class="zss-cell-stack"><a class="zss-dataset-link" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(ds.name)}</a>${roBadge}</span></td>
+            <td><span class="zss-cell-stack"><span class="zss-badge ${ds.enabled ? 'zss-badge-success' : 'zss-badge-muted'}">${escapeHtml(ds.enabled ? t('common.enabled', 'Enabled') : t('common.disabled', 'Disabled'))}</span><span class="zss-cell-sub">${scheduleDetail}</span></span></td>
+            <td><span class="zss-cell-stack">${renderKeepGauge(ds)}${retainSub}</span></td>
             <td>${renderHeldBadge(Number(ds.held_snapshot_count) || 0)}</td>
-            <td>${escapeHtml(ds.snapshot_count ?? 0)}</td>
-            <td>${ds.latest_snapshot_at ? escapeHtml(formatTimestamp(ds.latest_snapshot_at)) : '-'}</td>
-            <td><div class="zss-action-row"><button type="button" class="zss-btn zss-btn-secondary zss-btn-small" data-action="edit-dataset" data-name="${escapeHtml(JSON.stringify(ds.name))}"${options.stale ? ' disabled aria-disabled="true"' : ''}>${escapeHtml(t('datasets.actions.edit_schedule', 'Edit scheduled snapshots'))}</button><a class="zss-btn zss-btn-secondary zss-btn-small" href="${withLang(`snapshots.php?dataset=${encodeURIComponent(ds.name)}`)}">${escapeHtml(t('datasets.actions.snapshots', 'Snapshots'))}</a></div></td>
+            <td class="zss-num-col"><span class="zss-num">${escapeHtml(ds.snapshot_count ?? 0)}</span>${lastSnapSub}</td>
+            <td><div class="zss-action-row"><button type="button" class="zss-btn zss-btn-secondary zss-btn-small" data-action="edit-dataset" data-name="${escapeHtml(JSON.stringify(ds.name))}" aria-label="${escapeHtml(`${t('datasets.actions.edit_schedule', 'Edit scheduled snapshots')}: ${ds.name}`)}"${options.stale ? ' disabled aria-disabled="true"' : ''}>${escapeHtml(t('common.edit', 'Edit'))}</button></div></td>
         `;
         tbody.appendChild(row);
     });
@@ -255,7 +263,7 @@ function renderHeldBadge(heldCount) {
     const label = t('snapshots.context.protected', 'Protected');
     return heldCount > 0
         ? `<span class="zss-held-badge">${escapeHtml(label)} ${escapeHtml(String(heldCount))}</span>`
-        : `<span class="zss-held-badge is-zero">${escapeHtml(label)} 0</span>`;
+        : '<span class="zss-muted-dash">&mdash;</span>';
 }
 
 function updateCreateParentOptions(datasets) {
@@ -283,6 +291,65 @@ function updateDefaultMountpointHint() {
     hint.textContent = t('datasets.create.mountpoint_default', 'Leave empty for default: /mnt/{path}', { path: `${parent}${child ? `/${child}` : '/<child>'}` });
 }
 
+let createDrawerTrigger = null;
+
+function openCreateDrawer(opener = null) {
+    const drawer = document.getElementById('create-dataset-drawer');
+    if (!drawer) return;
+    createDrawerTrigger = opener || document.activeElement;
+    drawer.hidden = false;
+    drawer.classList.add('is-open');
+    const childInput = document.getElementById('new-dataset-child');
+    if (childInput && typeof childInput.focus === 'function') {
+        childInput.focus();
+    }
+}
+
+function closeCreateDrawer() {
+    const drawer = document.getElementById('create-dataset-drawer');
+    if (!drawer || drawer.hidden) return;
+    drawer.classList.remove('is-open');
+    drawer.hidden = true;
+    const trigger = createDrawerTrigger;
+    createDrawerTrigger = null;
+    if (trigger && typeof trigger.focus === 'function') {
+        try { trigger.focus(); } catch (error) {}
+    }
+}
+
+const createDrawerEl = document.getElementById('create-dataset-drawer');
+if (createDrawerEl) {
+    createDrawerEl.addEventListener('click', event => {
+        if (event.target === createDrawerEl || (event.target && typeof event.target.closest === 'function' && event.target.closest('[data-zss-drawer-close]'))) {
+            closeCreateDrawer();
+        }
+    });
+}
+
+document.addEventListener('keydown', event => {
+    const drawer = document.getElementById('create-dataset-drawer');
+    if (!drawer || drawer.hidden || !drawer.classList.contains('is-open')) return;
+    if (event.key === 'Escape') {
+        closeCreateDrawer();
+        return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(drawer.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])'))
+        .filter(element => !element.disabled
+            && element.getAttribute('type') !== 'hidden'
+            && (!element.getClientRects || element.getClientRects().length > 0));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+    }
+});
+
 let editModalTrigger = null;
 let editModalSession = null;
 
@@ -292,6 +359,8 @@ function openEdit(name) {
     editModalSession = {};
     editModalTrigger = document.activeElement;
     document.getElementById('dataset-name').value = ds.name;
+    const datasetLabel = document.getElementById('edit-modal-dataset-label');
+    if (datasetLabel) datasetLabel.textContent = ds.name;
     document.getElementById('config-enabled').checked = !!ds.enabled;
     document.getElementById('config-frequency').value = ds.frequency;
     document.getElementById('config-keep').value = ds.keep;
