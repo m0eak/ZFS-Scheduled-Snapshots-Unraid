@@ -307,12 +307,12 @@ class DatasetService {
                 $prop = $parts[0];
                 $val = $parts[1];
                 
-                if ($prop === 'com.sun:auto-snapshot') $config['enabled'] = ($val === 'true');
+                if ($prop === 'com.sun:auto-snapshot') $config['enabled'] = ZfsScheduledSnapshots::isTruthyPropertyValue($val);
                 if ($prop === 'com.sun:auto-snapshot:frequency' && $val !== '-') $config['frequency'] = $val;
                 if ($prop === 'com.sun:auto-snapshot:keep' && $val !== '-') $config['keep'] = intval($val);
                 if ($prop === 'com.sun:auto-snapshot:time' && $val !== '-') $config['time'] = $val;
                 if ($prop === 'com.sun:auto-snapshot:day' && $val !== '-') $config['day'] = intval($val);
-                if ($prop === 'com.sun:auto-snapshot:readonly' && $val !== '-') $config['readonly'] = ($val === 'true');
+                if ($prop === 'com.sun:auto-snapshot:readonly' && $val !== '-') $config['readonly'] = ZfsScheduledSnapshots::isTruthyPropertyValue($val);
                 if ($prop === 'com.sun:auto-snapshot:retain-days' && $val !== '-') $config['retain_days'] = intval($val);
             }
         }
@@ -402,6 +402,11 @@ class DatasetService {
             'plugin_manual' => 0,
             'external' => 0,
         ];
+        $originCounts = [
+            'autosnap' => 0,
+            'plugin_manual' => 0,
+            'external' => 0,
+        ];
         $seen = [];
         $exclusiveTotal = 0;
         foreach ($result['output'] ?? [] as $line) {
@@ -422,6 +427,7 @@ class DatasetService {
                 return $unknown;
             }
             $exclusive[$origin] += $usedBytes;
+            $originCounts[$origin]++;
             $exclusiveTotal += $usedBytes;
         }
 
@@ -439,11 +445,23 @@ class DatasetService {
             ];
         }
 
+        $sharedBytes = $totalBytes - $exclusiveTotal;
+        if ($sharedBytes > 0) {
+            $presentOrigins = array_keys(array_filter($originCounts, static function ($count) {
+                return $count > 0;
+            }));
+            if (count($presentOrigins) === 1) {
+                $soleOrigin = $presentOrigins[0];
+                $exclusive[$soleOrigin] += $sharedBytes;
+                $sharedBytes = 0;
+            }
+        }
+
         return [
             'status' => 'ok',
             'total_bytes' => $totalBytes,
             'exclusive_bytes' => $exclusive,
-            'shared_bytes' => $totalBytes - $exclusiveTotal,
+            'shared_bytes' => $sharedBytes,
         ];
     }
 
@@ -491,12 +509,12 @@ class DatasetService {
      */
     public static function updateDatasetConfig($name, $config) {
         $properties = [
-            'enabled' => ['com.sun:auto-snapshot', static function($value) { return $value ? 'yes' : 'no'; }],
+            'enabled' => ['com.sun:auto-snapshot', static function($value) { return $value ? 'true' : 'false'; }],
             'frequency' => ['com.sun:auto-snapshot:frequency', static function($value) { return (string)$value; }],
             'keep' => ['com.sun:auto-snapshot:keep', static function($value) { return (string)$value; }],
             'time' => ['com.sun:auto-snapshot:time', static function($value) { return (string)$value; }],
             'day' => ['com.sun:auto-snapshot:day', static function($value) { return (string)$value; }],
-            'readonly' => ['com.sun:auto-snapshot:readonly', static function($value) { return $value ? 'yes' : 'no'; }],
+            'readonly' => ['com.sun:auto-snapshot:readonly', static function($value) { return $value ? 'true' : 'false'; }],
             'retain_days' => ['com.sun:auto-snapshot:retain-days', static function($value) { return (string)$value; }],
         ];
         if (!is_array($config) || $config === []) {
@@ -551,6 +569,7 @@ class DatasetService {
                 ? preg_split('/\s+/', trim($read['output'][0]), 2)
                 : [];
             if (count($parts) !== 2 || $parts[1] === '') {
+                $operationLock->release();
                 return [
                     'success' => false, 'error' => "Unable to capture original $key property and source",
                     'code' => 'CONFIG_CAPTURE_FAILED', 'retryable' => false,

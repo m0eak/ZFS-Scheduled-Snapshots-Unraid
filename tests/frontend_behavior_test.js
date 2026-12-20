@@ -1107,7 +1107,7 @@ test('space chart renders truthful stacked source proportions and bilingual text
     assert.match(markup, /Auto: 100 B/);
     assert.match(markup, /Auto: 0 B/);
     assert.match(markup, /Auto: —/);
-    assert.match(markup, /Shared or unattributed: —/);
+    assert.match(markup, /Shared across snapshots: —/);
     assert.match(markup, /0\.1 KiB|100 B/);
     assert.match(markup, /unknown|Unknown/);
     assert.match(markup, /inconsistent|Inconsistent/);

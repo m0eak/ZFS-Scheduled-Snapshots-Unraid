@@ -153,8 +153,8 @@ zss_test('successful dataset and overview APIs keep their response contracts and
                 zss_assert_true(($payload['data'][0]['snapshot_space'] ?? null) === [
                     'status' => 'ok',
                     'total_bytes' => 1000,
-                    'exclusive_bytes' => ['autosnap' => 100, 'plugin_manual' => 0, 'external' => 0],
-                    'shared_bytes' => 900,
+                    'exclusive_bytes' => ['autosnap' => 1000, 'plugin_manual' => 0, 'external' => 0],
+                    'shared_bytes' => 0,
                 ], 'Expected successful datasets API rows to expose complete source accounting');
                 $overview = $payload['meta']['overview'] ?? [];
                 zss_assert_true(($overview['snapshot_space'] ?? null) === [

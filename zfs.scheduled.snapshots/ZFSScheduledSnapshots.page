@@ -89,12 +89,12 @@ foreach ($allDatasets as $ds) {
             $prop = $parts[0];
             $val = $parts[1];
             
-            if ($prop === 'com.sun:auto-snapshot') $config['enabled'] = ($val === 'true');
+            if ($prop === 'com.sun:auto-snapshot') $config['enabled'] = ZfsScheduledSnapshots::isTruthyPropertyValue($val);
             if ($prop === 'com.sun:auto-snapshot:frequency' && $val !== '-') $config['frequency'] = $val;
             if ($prop === 'com.sun:auto-snapshot:keep' && $val !== '-') $config['keep'] = intval($val);
             if ($prop === 'com.sun:auto-snapshot:time' && $val !== '-') $config['time'] = $val;
             if ($prop === 'com.sun:auto-snapshot:day' && $val !== '-') $config['day'] = intval($val);
-            if ($prop === 'com.sun:auto-snapshot:readonly' && $val !== '-') $config['readonly'] = ($val === 'true');
+            if ($prop === 'com.sun:auto-snapshot:readonly' && $val !== '-') $config['readonly'] = ZfsScheduledSnapshots::isTruthyPropertyValue($val);
             if ($prop === 'com.sun:auto-snapshot:retain-days' && $val !== '-') $config['retain_days'] = intval($val);
         }
     }

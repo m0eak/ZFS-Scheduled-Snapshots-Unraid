@@ -61,6 +61,26 @@ SH
             return strpos($command, '-o name,used') !== false;
         })) === 1, 'Expected the snapshot breakdown to use one batch command');
 
+        $singleOrigin = $readSpaceFor('1000', implode("
+", [
+            "tank/data@autosnap_2026-11-13_00:00:00	100",
+            "tank/data@autosnap_2026-11-13_01:00:00	50",
+        ]));
+        zss_assert_true($singleOrigin === [
+            'status' => 'ok',
+            'total_bytes' => 1000,
+            'exclusive_bytes' => ['autosnap' => 1000, 'plugin_manual' => 0, 'external' => 0],
+            'shared_bytes' => 0,
+        ], 'Expected shared blocks among single-origin snapshots to attribute to that origin');
+
+        $noSnapsWithTotal = $readSpaceFor('250', '');
+        zss_assert_true($noSnapsWithTotal === [
+            'status' => 'ok',
+            'total_bytes' => 250,
+            'exclusive_bytes' => ['autosnap' => 0, 'plugin_manual' => 0, 'external' => 0],
+            'shared_bytes' => 250,
+        ], 'Expected non-zero total with no listed snapshots to remain in shared_bytes');
+
         $zero = $readSpaceFor('0', '');
         zss_assert_true($zero === [
             'status' => 'ok',

@@ -52,6 +52,10 @@ class ZfsScheduledSnapshots {
         return ZfsCommand::runShell($command);
     }
 
+    public static function isTruthyPropertyValue($value) {
+        return in_array(strtolower(trim((string) $value)), ['true', 'yes', '1'], true);
+    }
+
     // Get all datasets with their relevant properties
     public static function getDatasets() {
         // We need: name, auto-snapshot, frequency, keep
@@ -72,7 +76,7 @@ class ZfsScheduledSnapshots {
                 $name = $parts[0];
                 $value = $parts[1];
                 
-                if ($value === 'true') {
+                if (self::isTruthyPropertyValue($value)) {
                     $datasets[$name] = [
                         'name' => $name,
                         'enabled' => true,
@@ -118,7 +122,7 @@ class ZfsScheduledSnapshots {
             // Get readonly flag
             $readonlyResult = self::exec("zfs get -H -o value com.sun:auto-snapshot:readonly $datasetArg");
             if (!empty($readonlyResult['output']) && $readonlyResult['output'][0] !== '-') {
-                 $data['readonly'] = ($readonlyResult['output'][0] === 'true');
+                 $data['readonly'] = self::isTruthyPropertyValue($readonlyResult['output'][0]);
             } else {
                  $data['readonly'] = false; // Default
             }

@@ -246,7 +246,7 @@ function renderSpaceUsage(datasets) {
         ['autosnap', t('overview.space.autosnap', 'Auto')],
         ['plugin_manual', t('overview.space.plugin_manual', 'Plugin manual')],
         ['external', t('overview.space.external', 'External')],
-        ['shared', t('overview.space.shared', 'Shared or unattributed')],
+        ['shared', t('overview.space.shared', 'Shared across snapshots')],
     ];
     const rows = (datasets || []).map(ds => {
         const space = ds && ds.snapshot_space && typeof ds.snapshot_space === 'object'

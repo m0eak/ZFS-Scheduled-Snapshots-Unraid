@@ -33,7 +33,11 @@ if (($args[0] ?? '') === 'list') $emit('tank/data');
 if (($args[0] ?? '') === 'get') {
     $formatIndex = array_search('-o', $args, true);
     $format = $formatIndex === false ? '' : ($args[$formatIndex + 1] ?? '');
-    $propertyArg = $formatIndex === false ? '' : ($args[$formatIndex + 2] ?? '');
+    $propIndex = $formatIndex === false ? -1 : $formatIndex + 2;
+    if ($propIndex >= 0 && ($args[$propIndex] ?? '') === '-t') {
+        $propIndex += 2;
+    }
+    $propertyArg = $propIndex < 0 ? '' : ($args[$propIndex] ?? '');
     $properties = explode(',', $propertyArg);
     if (($args[0] ?? '') === 'get' && getenv('ZSS_FIXTURE_FAIL_READ_PROPERTY') !== false
         && in_array(getenv('ZSS_FIXTURE_FAIL_READ_PROPERTY'), $properties, true)) {
@@ -230,4 +234,40 @@ zss_test('invalid frequency is rejected before any mutation', function() {
     zss_assert_true(empty($result['success']), 'Invalid frequency must be rejected');
     $writes = array_filter(zss_fixture_commands($log), static function($args) { return in_array($args[0] ?? '', ['set', 'inherit'], true); });
     zss_assert_true($writes === [], 'Invalid frequency must not issue mutations');
+});
+
+zss_test('enabling auto snapshots and readonly writes true/false and reads back enabled across WebUI and runner', function() {
+    [$directory, $statePath] = zss_dataset_fixture([
+        'com.sun:auto-snapshot' => ['false', 'local'],
+        'com.sun:auto-snapshot:readonly' => ['false', 'local'],
+    ]);
+    $result = DatasetService::updateDatasetConfig('tank/data', ['enabled' => true, 'readonly' => true]);
+    $state = json_decode(file_get_contents($statePath), true);
+    zss_assert_true(!empty($result['success']), 'Expected enabling dataset to succeed');
+    zss_assert_true($state['current']['com.sun:auto-snapshot'][0] === 'true', 'Expected com.sun:auto-snapshot to be written as true');
+    zss_assert_true($state['current']['com.sun:auto-snapshot:readonly'][0] === 'true', 'Expected com.sun:auto-snapshot:readonly to be written as true');
+    zss_assert_true(($result['dataset']['enabled'] ?? null) === true, 'Expected hydrated dataset to report enabled=true');
+    zss_assert_true(($result['dataset']['readonly'] ?? null) === true, 'Expected hydrated dataset to report readonly=true');
+    $runnerDatasets = ZfsScheduledSnapshots::getDatasets();
+    zss_assert_true(isset($runnerDatasets['tank/data']) && $runnerDatasets['tank/data']['enabled'] === true && $runnerDatasets['tank/data']['readonly'] === true, 'Expected runner getDatasets() to detect enabled and readonly dataset');
+
+    $disabled = DatasetService::updateDatasetConfig('tank/data', ['enabled' => false, 'readonly' => false]);
+    $state = json_decode(file_get_contents($statePath), true);
+    zss_assert_true(!empty($disabled['success']), 'Expected disabling dataset to succeed');
+    zss_assert_true($state['current']['com.sun:auto-snapshot'][0] === 'false', 'Expected com.sun:auto-snapshot to be written as false');
+    zss_assert_true($state['current']['com.sun:auto-snapshot:readonly'][0] === 'false', 'Expected com.sun:auto-snapshot:readonly to be written as false');
+    zss_assert_true(($disabled['dataset']['enabled'] ?? null) === false, 'Expected hydrated dataset to report enabled=false');
+    zss_assert_true(($disabled['dataset']['readonly'] ?? null) === false, 'Expected hydrated dataset to report readonly=false');
+});
+
+zss_test('legacy yes boolean ZFS properties remain readable as enabled and readonly', function() {
+    [$directory] = zss_dataset_fixture([
+        'com.sun:auto-snapshot' => ['yes', 'local'],
+        'com.sun:auto-snapshot:readonly' => ['yes', 'local'],
+    ]);
+    $dataset = DatasetService::getManagedDataset('tank/data');
+    zss_assert_true(($dataset['enabled'] ?? null) === true, 'Expected legacy yes value to read as enabled=true');
+    zss_assert_true(($dataset['readonly'] ?? null) === true, 'Expected legacy yes value to read as readonly=true');
+    $runnerDatasets = ZfsScheduledSnapshots::getDatasets();
+    zss_assert_true(isset($runnerDatasets['tank/data']) && $runnerDatasets['tank/data']['readonly'] === true, 'Expected runner getDatasets() to accept legacy yes values');
 });
